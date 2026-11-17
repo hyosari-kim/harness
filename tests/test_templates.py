@@ -30,3 +30,10 @@ def test_setup_covers_required_items():
 
 def test_visualize_mentions_mermaid():
     assert "mermaid" in text("visualize.md").lower()
+
+
+def test_setup_runner_configs_use_any_depth_globs():
+    t = text("setup.md")
+    for word in ["**/conftest.py", "**/vitest.config.*", "**/playwright.config.*", "**/pytest.ini", "**/jest.config.*"]:
+        assert word in t, word
+    assert "`conftest.py`" not in t
