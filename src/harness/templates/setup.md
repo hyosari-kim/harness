@@ -32,10 +32,12 @@
 
 | 에이전트 | 무인 실행 명령 | 프롬프트 전달 | 파일 수정 허용 | AGENTS.md 자동 로드 |
 |---|---|---|---|---|
-| Claude Code | `claude -p --permission-mode acceptEdits < {prompt_file}` | stdin (`-p`/`--print`: 출력하고 종료). 로컬 `claude --help`로 `-p`, `--permission-mode`(choices: acceptEdits, auto, bypassPermissions, manual ...) 확인함(2.1.312) | `--permission-mode acceptEdits` | 아니오. CLAUDE.md만 읽는다. harness는 CLAUDE.md를 `@AGENTS.md`로 연결한다(불러오기 동작은 확인 필요: 이 기계에서 실측하지 않음) |
+| Claude Code | `claude -p --permission-mode acceptEdits --allowedTools "Bash(pnpm test:*)" "Bash(pnpm lint:*)" < {prompt_file}` (Bash 패턴은 `[checks]`에 쓴 명령에 맞춘다) | stdin (`-p`/`--print`: 출력하고 종료). 로컬 `claude --help`로 `-p`, `--permission-mode`(choices: acceptEdits, auto, bypassPermissions, manual ...) 확인함(2.1.312) | `--permission-mode acceptEdits` | 아니오. CLAUDE.md만 읽는다. harness는 CLAUDE.md를 `@AGENTS.md`로 연결한다(불러오기 동작은 확인 필요: 이 기계에서 실측하지 않음) |
 | Codex | `codex exec --sandbox workspace-write - < {prompt_file}` | stdin (`-` 또는 인자 생략 시 stdin을 읽음, 공식 문서) | `--sandbox workspace-write`(기본은 read-only). `--full-auto`는 더 이상 지원되지 않음 | 확인 필요 (문서 페이지에서 확인하지 못함) |
 | Cursor CLI | `agent -p --force "$(cat {prompt_file})"` | 인자 (공식 문서에 stdin 언급 없음) | print 모드에서 워크스페이스 파일 쓰기 가능, 모든 동작 무승인은 `--force`/`--yolo` | 확인 필요 (CLI 동작 문서에서 확인하지 못함. 규칙 문서는 AGENTS.md 지원을 명시) |
 
+- **Claude Code는 `acceptEdits`만으로는 부족하다.** 이 모드는 파일 수정만 허용하고, `-p`에서는 Bash 명령이 미리 허용되지 않아 세션이 단위 테스트를 돌리지 못할 수 있다. `--allowedTools`(로컬 `claude --help` 확인: 쉼표 또는 공백으로 구분, 예 `"Bash(git *) Edit"`)로 `[checks]`의 test/lint/typecheck 명령을 명시적으로 허용한다. 패턴 문법(`Bash(pnpm test:*)` 형태가 맞는지)은 `claude --help`로 확인되지 않으므로 **확인 필요**다. 허용 범위는 `[checks]` 명령까지만 둔다.
+- **첫 작업 전에 시험한다**: 최종 명령으로 작은 무인 프롬프트(예: "테스트 명령을 실행하고 결과를 한 줄로 보고하라")를 한 번 돌려 테스트 명령이 실제로 실행되는지 확인한다. 막히면 허용 목록을 고친다.
 - 출처: Claude Code는 이 기계의 `claude --help`. Codex는 OpenAI Codex 비대화형 모드 문서(`codex exec`). Cursor는 cursor.com/docs/cli/headless 와 cursor.com/docs/context/rules.
 - **"확인 필요" 항목과 Codex·Cursor 명령은 이 기계에 해당 에이전트가 없어 실행해 보지 못한 것이다.** 쓰기 전에 사람이 해당 CLI에서 `--help`로 플래그를 확인하고, 작은 프롬프트로 파일 수정이 실제로 되는지 시험한다. 에이전트가 AGENTS.md를 읽지 않는 것으로 확인되면 프롬프트에 의존하지 말고 `.harness` 안내 블록의 내용을 해당 에이전트의 규칙 파일에서 AGENTS.md를 가리키게 한다.
 - 무인 세션이 커밋하거나 브랜치를 바꾸지 않도록 하는 것은 하네스가 검사한다. 그래도 권한 플래그는 파일 수정 허용까지만 준다. 전체 우회(`--dangerously-skip-permissions`, `--yolo`, `danger-full-access`)는 격리된 환경이 아니면 쓰지 않는다.
@@ -54,7 +56,7 @@
 ### 1-7. 마지막 확인
 
 - `harness check step`을 실행해 통과하는지 확인한다.
-- `harness check final`을 실행해 **실제로 도는지** 확인한다. 통합 테스트가 아직 없어 비어 있거나, 보호 테스트가 아직 없는 것은 정상이다. 명령을 찾지 못하거나 설정 오류로 죽는 것은 고친다.
+- `harness check final`을 실행해 **실제로 도는지** 확인한다. `harness check`는 **0이 아닌 종료 코드를 모두 실패로 본다.** 그런데 pytest(종료 코드 5)나 vitest는 테스트가 하나도 없으면 0이 아닌 코드로 끝나므로, 아직 통합·보호 테스트가 없으면 `check final`과 CI가 실패한다. **각 체크 명령은 테스트가 아직 없을 때도 0으로 끝나야 한다**: 예) `vitest run --passWithNoTests`, pytest는 `pytest tests/integration || [ $? -eq 5 ]`(종료 코드 5만 통과시킨다). 두 단계(`step`, `final`)가 모두 종료 코드 0으로 끝나는 것을 **셋팅 세션이 직접 확인**하고, 명령을 찾지 못하거나 설정 오류로 죽는 것은 고친다.
 - 한 번 더 점검한다: `[agent] command`에 `{prompt_file}`이 있는가, `[checks]`에 쓴 모든 체크가 `[stages]`에서 참조되는가.
 - 변경(`.harness/`, `docs/`, AGENTS.md, CI)을 커밋한다. 이후 `harness run`은 클린 트리와 `harness/<task>` 브랜치를 요구한다.
 - `work/*/state.json`과 `work/*/runs/`가 `.gitignore`에 있어야 `harness run`이 시작된다(`init`이 추가했다).

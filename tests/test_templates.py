@@ -24,7 +24,7 @@ def test_setup_covers_required_items():
     t = text("setup.md")
     for word in ["config.toml", "이미 실패하는", "통합 테스트", "guarded", "vitest.config", "AGENTS.md",
                  "harness check step", "harness check final", "빈 레포", "ADR", "harness.yml",
-                 "sparse", "claude -p", "codex exec", "확인 필요"]:
+                 "sparse", "claude -p", "codex exec", "확인 필요", "--allowedTools", "passWithNoTests", "종료 코드 0"]:
         assert word in t, word
 
 
