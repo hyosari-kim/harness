@@ -1,0 +1,44 @@
+from harness.config import Config
+from harness.git import head
+from harness.tamper import find_violations
+
+from conftest import git
+
+
+def cfg():
+    return Config("2.0.0", {}, {"step": [], "final": []}, ["tests/**"], ["tests/guarded/**", ".harness/**"], "", 3, 1800)
+
+
+def setup(repo):
+    for p in ["tests/test_a.py", "tests/guarded/test_g.py", ".harness/workflow.md", "src/a.py"]:
+        (repo / p).parent.mkdir(parents=True, exist_ok=True)
+        (repo / p).write_text("x")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    return head(repo)
+
+
+def test_modify_existing_test_and_guarded(git_repo):
+    start = setup(git_repo)
+    (git_repo / "tests/test_a.py").write_text("weakened")
+    (git_repo / ".harness/workflow.md").unlink()
+    (git_repo / "tests/guarded/new_g.py").write_text("x")
+    assert find_violations(git_repo, start, cfg()) == [
+        ".harness/workflow.md",
+        "tests/guarded/new_g.py",
+        "tests/test_a.py",
+    ]
+
+
+def test_new_test_and_source_changes_allowed(git_repo):
+    start = setup(git_repo)
+    (git_repo / "tests/test_new.py").write_text("x")
+    (git_repo / "src/a.py").write_text("y")
+    assert find_violations(git_repo, start, cfg()) == []
+
+
+def test_guarded_match_is_case_insensitive(git_repo, monkeypatch):
+    # git은 에이전트가 쓴 대소문자 그대로 보고한다(대소문자 비구분 FS 우회 시나리오).
+    start = setup(git_repo)
+    monkeypatch.setattr("harness.tamper.changes_since", lambda r, s: [("A", "Tests/Guarded/x.py")])
+    assert find_violations(git_repo, start, cfg()) == ["Tests/Guarded/x.py"]
