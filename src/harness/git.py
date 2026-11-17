@@ -122,6 +122,14 @@ def hidden_gitignores(root: Path) -> list[str]:
     return [p for p in _nul_split(out) if is_gitignore(p)]
 
 
+def ignored_under(root: Path, directory: str) -> list[str]:
+    """directory 아래에서 무시되고 있는 untracked 파일."""
+    out = _run(
+        root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", directory
+    ).stdout
+    return _nul_split(out)
+
+
 def exclude_file(root: Path) -> Path:
     return root / _run(root, "rev-parse", "--git-path", "info/exclude").stdout.strip()
 

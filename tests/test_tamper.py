@@ -85,9 +85,20 @@ def test_tool_cache_gitignore_outside_protected_paths_is_kept(git_repo):
     rules = IgnoreRules.take(git_repo, guarded)
     (git_repo / ".pytest_cache/v").mkdir(parents=True)
     (git_repo / ".pytest_cache/.gitignore").write_text("*\n")
+    (git_repo / ".pytest_cache/CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
     (git_repo / ".pytest_cache/v/nodeids").write_text("[]")
     assert rules.restore_changed(git_repo) == []
     assert (git_repo / ".pytest_cache/.gitignore").exists()
+
+
+def test_tagged_cache_dir_hiding_protected_files_is_caught(git_repo):
+    setup(git_repo)
+    rules = IgnoreRules.take(git_repo, guarded)
+    (git_repo / "tests/guarded/h").mkdir()
+    (git_repo / "tests/guarded/h/.gitignore").write_text("*\n")
+    (git_repo / "tests/guarded/h/CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
+    (git_repo / "tests/guarded/h/x.py").write_text("x")
+    assert rules.restore_changed(git_repo) == ["tests/guarded/h/.gitignore"]
 
 
 def test_preexisting_hidden_gitignore_is_kept_and_restored(git_repo):

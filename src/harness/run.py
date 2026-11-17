@@ -23,6 +23,7 @@ from .git import (
     restore,
     switch_force,
 )
+from .paths import match_any
 from .prompt import build_prompt
 from .report import Report, ReportError, read_report
 from .state import DONE, STOPPED, State, StepState, load_state, save_state
@@ -71,11 +72,18 @@ def _violations(ctx: RunContext, n: int, start: str) -> list[str]:
     return sorted(bad)
 
 
+def _protected(ctx: RunContext) -> Callable[[str], bool]:
+    """무인 세션이 숨기면 안 되는 경로: 가드 경로와 work/<task>/."""
+    guarded = [p.lower() for p in ctx.cfg.guarded_paths]
+    task_dir = ctx.files.dir.relative_to(ctx.root).as_posix() + "/"
+    return lambda path: match_any(path.lower(), guarded) or path.startswith(task_dir)
+
+
 def run_step(ctx: RunContext, n: int, state: State) -> StepState:
     files, cfg, root = ctx.files, ctx.cfg, ctx.root
     start = head(root)
     branch = current_branch(root)
-    ignore_rules = IgnoreRules.take(root)
+    ignore_rules = IgnoreRules.take(root, _protected(ctx))
     step_doc = files.step_doc(n).read_text(encoding="utf-8")
     prev_reports = _previous_reports(ctx, n, state)
     report_path = files.report_path(n)

@@ -1,5 +1,6 @@
 """변조 검사: 가드 경로와 기존 테스트 파일, ignore 규칙을 에이전트가 건드렸는지 확인한다."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from harness.git import (
     exclude_file,
     get_config,
     hidden_gitignores,
+    ignored_under,
     is_gitignore,
     set_config,
     tracked_files,
@@ -44,20 +46,21 @@ class IgnoreRules:
     exclude: bytes | None
     excludes_file: str | None
     hidden: dict[str, bytes]
+    protected: Callable[[str], bool]
 
     @classmethod
-    def take(cls, root: Path) -> "IgnoreRules":
+    def take(cls, root: Path, protected: Callable[[str], bool]) -> "IgnoreRules":
         path = exclude_file(root)
         content = path.read_bytes() if path.is_file() else None
         hidden = {p: (root / p).read_bytes() for p in hidden_gitignores(root)}
-        return cls(path, content, get_config(root, EXCLUDES_KEY), hidden)
+        return cls(path, content, get_config(root, EXCLUDES_KEY), hidden, protected)
 
     def restore_changed(self, root: Path) -> list[str]:
         """바뀐 것을 스냅샷으로 되돌리고 그 이름 목록을 돌려준다."""
         changed = []
         now_hidden = hidden_gitignores(root)
         for path in now_hidden:
-            if path not in self.hidden:
+            if path not in self.hidden and not self._is_tool_cache(root, path):
                 changed.append(path)
                 (root / path).unlink()
         for path, content in self.hidden.items():
@@ -78,3 +81,11 @@ class IgnoreRules:
             changed.append(EXCLUDES_KEY)
             set_config(root, EXCLUDES_KEY, self.excludes_file)
         return changed
+
+    def _is_tool_cache(self, root: Path, gitignore: str) -> bool:
+        """도구 캐시(.pytest_cache, .ruff_cache, .mypy_cache)는 스스로 무시되는 .gitignore와
+        CACHEDIR.TAG를 만든다. 그런 폴더가 보호 대상 파일을 숨기지 않으면 정상으로 본다."""
+        directory = gitignore.rpartition("/")[0]
+        if not directory or not (root / directory / "CACHEDIR.TAG").is_file():
+            return False
+        return not any(self.protected(p) for p in ignored_under(root, directory))
