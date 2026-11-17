@@ -44,3 +44,10 @@ def test_readme_install_line_matches_install_source():
     from harness import INSTALL_SOURCE
     readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
     assert f"uv tool install {INSTALL_SOURCE}\n" in readme
+
+
+def test_workflow_describes_retry_final_commit_and_from():
+    t = text("workflow.md")
+    assert "실패하면 되돌리고" not in t
+    for word in ["위반한 파일만", "chore(<task>): reports", "N 이후", "step{N}-stopped.patch"]:
+        assert word in t, word
