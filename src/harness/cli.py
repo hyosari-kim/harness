@@ -4,6 +4,7 @@ from pathlib import Path
 
 from . import __version__
 from .check import run_stage
+from .init import run_init
 from .run import run_task
 from .config import ConfigError, load_config, version_warning
 
@@ -32,6 +33,8 @@ def _parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="작업의 step을 차례로 실행한다")
     run.add_argument("task")
     run.add_argument("--from", dest="from_step", type=int, default=None)
+    init = sub.add_parser("init", help="이 저장소에 harness를 셋팅한다")
+    init.add_argument("--dry-run", action="store_true", help="할 일 목록만 보여 준다")
     return parser
 
 
@@ -45,5 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         return _check(args.stage)
     if args.command == "run":
         return run_task(Path.cwd(), args.task, args.from_step)
+    if args.command == "init":
+        return run_init(Path.cwd(), args.dry_run)
     parser.print_usage(sys.stderr)
     return 2

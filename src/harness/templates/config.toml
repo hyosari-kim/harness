@@ -1,0 +1,27 @@
+harness_version = "{version}"
+schema = 1
+
+# 셋팅 세션이 채운다: 체크 이름 = 실행할 명령
+[checks]
+
+# 셋팅 세션이 채운다: step마다 돌릴 체크 이름, 마지막에 돌릴 체크 이름
+[stages]
+step = []
+final = []
+
+# 셋팅 세션이 채운다: 테스트 파일 glob 패턴
+[tests]
+patterns = []
+
+# 셋팅 세션이 채운다: 러너 설정 파일 등 에이전트가 고치면 안 되는 경로 추가
+[guarded]
+paths = ["tests/guarded/**", ".harness/**"]
+
+# 셋팅 세션이 채운다: 에이전트 실행 명령
+[agent]
+command = ""
+
+# 셋팅 세션에서 필요하면 조정한다
+[run]
+max_retries = 3
+session_timeout = 1800

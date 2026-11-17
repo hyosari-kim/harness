@@ -1,0 +1,11 @@
+name: harness
+on: pull_request
+jobs:
+  final:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv tool install {install_source}
+      # 셋팅 세션: 이 아래에 의존성 설치 단계를 넣는다
+      - run: harness check final
