@@ -51,3 +51,7 @@ def test_workflow_describes_retry_final_commit_and_from():
     assert "실패하면 되돌리고" not in t
     for word in ["위반한 파일만", "chore(<task>): reports", "N 이후", "step{N}-stopped.patch"]:
         assert word in t, word
+
+
+def test_ci_workflow_is_read_only():
+    assert "permissions:\n  contents: read\n" in text("harness.yml")

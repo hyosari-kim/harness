@@ -1,5 +1,7 @@
 name: harness
 on: pull_request
+permissions:
+  contents: read
 jobs:
   final:
     runs-on: ubuntu-latest
