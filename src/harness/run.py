@@ -157,6 +157,19 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
     return _stop(ctx, n, start, "failed", prev_failure or "")
 
 
+HOOK_NOTE = "참고: 하네스가 만드는 커밋에도 git hook(pre-commit 등)이 실행됩니다. hook 실패라면 hook을 확인하세요."
+
+
+def _crashed(ctx: RunContext, n: int, start: str, error: Exception) -> StepState:
+    """run_step 도중의 git/파일 오류. 다른 중단처럼 step 시작 지점으로 되돌린다."""
+    detail = f"git/파일 오류: {error}"
+    try:
+        _stop(ctx, n, start, "failed", detail)
+    except (GitError, OSError) as e:
+        detail += f"\n정리 실패: {e} — 작업 트리를 직접 확인하세요"
+    return StepState(STOPPED, "failed", detail)
+
+
 def _refusal(root: Path, task: str, from_step: int | None, out) -> tuple[Config, TaskFiles, list[int]] | None:
     """시작 확인. 거부하면 이유를 출력하고 None."""
     files = TaskFiles(root, task)
@@ -226,20 +239,33 @@ def run_task(
 
     ctx = RunContext(root, cfg, files, out)
     while (n := state.next_step()) is not None:
-        result = run_step(ctx, n, state)
+        start = head(root)
+        crashed = False
+        try:
+            result = run_step(ctx, n, state)
+        except (GitError, OSError) as e:
+            result, crashed = _crashed(ctx, n, start, e), True
         state.steps[n] = result
         save_state(files.state_path, state)
         if result.status == STOPPED:
             out(f"step {n} 중단: {result.reason}\n{result.detail}\n로그: {files.runs_dir}")
+            if crashed:
+                out(HOOK_NOTE)
             return 1
 
-    check = run_stage(cfg, root, "final", files.runs_dir / "final.check.log")
-    if not check.ok:
-        state.final = StepState(STOPPED, "final_failed", tail(check.output))
+    try:
+        check = run_stage(cfg, root, "final", files.runs_dir / "final.check.log")
+        if not check.ok:
+            state.final = StepState(STOPPED, "final_failed", tail(check.output))
+            save_state(files.state_path, state)
+            out(f"final 체크 실패:\n{tail(check.output)}\n로그: {files.runs_dir / 'final.check.log'}")
+            return 1
+        commit_all(root, f"chore({task}): reports")
+    except (GitError, OSError) as e:
+        state.final = StepState(STOPPED, "failed", f"git/파일 오류: {e}")
         save_state(files.state_path, state)
-        out(f"final 체크 실패:\n{tail(check.output)}\n로그: {files.runs_dir / 'final.check.log'}")
+        out(f"final 중단: git/파일 오류: {e}\n{HOOK_NOTE}\n작업 트리를 확인하세요.")
         return 1
-    commit_all(root, f"chore({task}): reports")
     state.final = StepState(DONE)
     save_state(files.state_path, state)
     out("모든 step과 final 체크를 통과했습니다. PR을 올리세요.")

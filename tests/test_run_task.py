@@ -94,3 +94,39 @@ def test_preexisting_ignored_file_under_guarded_survives(harness_repo, tmp_path,
     scenario(tmp_path, monkeypatch, [{**OK, "write": {"impl.txt": "final-ok"}}])
     assert run_task(harness_repo, "demo", out=lambda s: None) == 0
     assert env.read_text() == "SECRET=1\n"
+
+
+def test_git_error_mid_run_saves_state_and_cleans(harness_repo, tmp_path, monkeypatch):
+    hook = harness_repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\necho hook says no >&2\nexit 1\n")
+    hook.chmod(0o755)
+    scenario(tmp_path, monkeypatch, [OK])
+    lines = []
+    assert run_task(harness_repo, "demo", out=lines.append) == 1
+    s = load_state(TaskFiles(harness_repo, "demo").state_path, [1, 2])
+    assert (s.steps[1].status, s.steps[1].reason) == (STOPPED, "failed")
+    assert "hook says no" in s.steps[1].detail
+    assert is_clean(harness_repo) and not (harness_repo / "impl.txt").exists()
+    assert "hook" in "\n".join(lines)
+    assert (TaskFiles(harness_repo, "demo").runs_dir / "step1-stopped.patch").exists()
+
+
+def test_git_error_in_final_commit_saves_state(harness_repo, tmp_path, monkeypatch):
+    import harness.run as run_mod
+
+    def boom(*a, **k):
+        raise run_mod.GitError("commit 실패")
+    scenario(tmp_path, monkeypatch, [{**OK, "write": {"impl.txt": "final-ok"}}])
+    real = run_mod.run_stage
+
+    def stage(cfg, root, name, log=None):
+        if name == "final":
+            monkeypatch.setattr(run_mod, "commit_all", boom, raising=False)
+            monkeypatch.setattr(run_mod, "commit_paths", boom, raising=False)
+        return real(cfg, root, name, log)
+    monkeypatch.setattr(run_mod, "run_stage", stage)
+    lines = []
+    assert run_task(harness_repo, "demo", out=lines.append) == 1
+    s = load_state(TaskFiles(harness_repo, "demo").state_path, [1, 2])
+    assert (s.final.status, s.final.reason) == (STOPPED, "failed")
+    assert "commit 실패" in s.final.detail
