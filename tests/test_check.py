@@ -47,3 +47,17 @@ def test_cli_check_exit_codes(tmp_path, monkeypatch):
     empty.mkdir()
     monkeypatch.chdir(empty)
     assert main(["check", "step"]) == 2
+
+
+def test_check_timeout_kills_and_fails(tmp_path):
+    import time
+    cfg = Config("2.0.0", {"slow": "sleep 30 & sleep 30"}, {"step": ["slow"], "final": []}, [], [], "", 3, 1)
+    t = time.monotonic()
+    r = run_stage(cfg, tmp_path, "step")
+    assert time.monotonic() - t < 10
+    assert not r.ok and "체크 타임아웃(1초)" in r.output
+
+
+def test_check_stdin_is_devnull(tmp_path):
+    r = run_stage(cfg_with({"a": "cat; echo END"}, ["a"]), tmp_path, "step")
+    assert r.ok and "END" in r.output
