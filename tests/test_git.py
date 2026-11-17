@@ -95,3 +95,42 @@ def test_revert_success(git_repo):
 
 def test_revert_empty(git_repo):
     assert revert(git_repo, []) is True
+
+
+def test_discard_changes_patch_preserves_crlf_bytes(git_repo, tmp_path):
+    (git_repo / "c.txt").write_bytes(b"x\r\n")
+    commit_all(git_repo, "crlf")
+    start = head(git_repo)
+    (git_repo / "c.txt").write_bytes(b"x\r\ny\r\n")
+    patch = tmp_path / "p.patch"
+    discard_changes(git_repo, start, patch)
+    assert b"+y\r\n" in patch.read_bytes()
+    assert (git_repo / "c.txt").read_bytes() == b"x\r\n"
+
+
+def test_discard_changes_non_utf8_content(git_repo, tmp_path):
+    start = head(git_repo)
+    (git_repo / "l.txt").write_bytes("caf\xe9\n".encode("latin-1"))
+    patch = tmp_path / "p.patch"
+    discard_changes(git_repo, start, patch)
+    assert is_clean(git_repo) and not (git_repo / "l.txt").exists()
+    assert b"caf\xe9" in patch.read_bytes()
+
+
+def test_changes_since_non_utf8_filename(git_repo):
+    import os
+    start = head(git_repo)
+    name = os.fsdecode(b"bad\xff.txt")
+    try:
+        (git_repo / name).write_text("n")
+    except OSError:
+        pytest.skip("파일 시스템이 UTF-8이 아닌 이름을 허용하지 않음")
+    assert changes_since(git_repo, start) == [("A", name)]
+
+
+def test_revert_failing_before_sequencer_returns_false(git_repo):
+    (git_repo / "a").write_text("1"); s1 = commit_all(git_repo, "a1")
+    (git_repo / "a").write_text("dirty")
+    before = head(git_repo)
+    assert revert(git_repo, [s1]) is False
+    assert head(git_repo) == before

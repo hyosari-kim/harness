@@ -8,21 +8,25 @@ class GitError(Exception):
     pass
 
 
-def _run(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+def _run_bytes(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     try:
         result = subprocess.run(
-            ["git", "--literal-pathspecs", *args],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
+            ["git", "--literal-pathspecs", *args], cwd=root, capture_output=True
         )
     except OSError as e:
         raise GitError(f"git을 실행할 수 없습니다: {e}") from e
     if check and result.returncode != 0:
+        stderr = result.stderr.decode("utf-8", errors="replace").strip()
         raise GitError(
-            f"git {' '.join(args)} 실패 (종료 코드 {result.returncode}): {result.stderr.strip()}"
+            f"git {' '.join(args)} 실패 (종료 코드 {result.returncode}): {stderr}"
         )
+    return result
+
+
+def _run(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    # 이름은 surrogateescape로 디코딩해 UTF-8이 아닌 경로도 os 경로처럼 왕복된다.
+    result = _run_bytes(root, *args, check=check)
+    result.stdout = result.stdout.decode("utf-8", errors="surrogateescape")
     return result
 
 
@@ -81,8 +85,8 @@ def restore(root: Path, commit: str, paths: list[str]) -> None:
 
 def discard_changes(root: Path, commit: str, patch_path: Path) -> None:
     _run(root, "add", "-A")
-    patch = _run(root, "diff", "--cached", "--binary", commit).stdout
-    patch_path.write_text(patch, encoding="utf-8")
+    patch = _run_bytes(root, "diff", "--cached", "--binary", commit).stdout
+    patch_path.write_bytes(patch)
     _run(root, "reset", "-q", "--hard", commit)
 
 
@@ -99,5 +103,5 @@ def revert(root: Path, shas: list[str]) -> bool:
         return True
     if _run(root, "revert", "--no-edit", *shas, check=False).returncode == 0:
         return True
-    _run(root, "revert", "--abort")
+    _run(root, "revert", "--abort", check=False)
     return False
