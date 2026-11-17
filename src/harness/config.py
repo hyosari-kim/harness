@@ -44,6 +44,11 @@ def _int(value: object, where: str) -> int:
     return value
 
 
+def _globs(value: object, where: str) -> list[str]:
+    # "dir/"는 "dir/**"로 읽는다(디렉터리 아래 전부).
+    return [p + "**" if p.endswith("/") else p for p in _str_list(value, where)]
+
+
 def load_config(root: Path) -> Config:
     path = root / CONFIG_PATH
     if not path.is_file():
@@ -96,8 +101,8 @@ def load_config(root: Path) -> Config:
         harness_version=version,
         checks=dict(checks),
         stages=stages,
-        test_patterns=_str_list(_table(data, "tests").get("patterns"), "[tests].patterns"),
-        guarded_paths=_str_list(_table(data, "guarded").get("paths"), "[guarded].paths"),
+        test_patterns=_globs(_table(data, "tests").get("patterns"), "[tests].patterns"),
+        guarded_paths=_globs(_table(data, "guarded").get("paths"), "[guarded].paths"),
         agent_command=command,
         max_retries=_int(run.get("max_retries", DEFAULT_MAX_RETRIES), "[run].max_retries"),
         session_timeout=_int(

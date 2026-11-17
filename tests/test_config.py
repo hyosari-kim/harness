@@ -98,3 +98,11 @@ def test_unreadable_file_refuses(tmp_path):
             load_config(tmp_path)
     finally:
         (tmp_path / ".harness/config.toml").chmod(0o644)
+
+
+def test_trailing_slash_patterns_are_normalised(tmp_path):
+    write(tmp_path, VALID.replace('patterns = ["tests/**"]', 'patterns = ["tests/", "e2e/**"]')
+          .replace('paths = ["tests/guarded/**"]', 'paths = ["tests/guarded/", ".harness/**"]'))
+    cfg = load_config(tmp_path)
+    assert cfg.test_patterns == ["tests/**", "e2e/**"]
+    assert cfg.guarded_paths == ["tests/guarded/**", ".harness/**"]
