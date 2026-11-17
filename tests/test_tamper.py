@@ -66,18 +66,34 @@ def test_gitignore_changes_are_reported(git_repo):
     assert find_violations(git_repo, start, cfg()) == [".gitignore", "src/.gitignore"]
 
 
-def test_self_ignoring_gitignore_is_caught_and_removed(git_repo):
+def guarded(path):
+    return path.startswith("tests/guarded/")
+
+
+def test_self_ignoring_gitignore_hiding_protected_files_is_caught_and_removed(git_repo):
     setup(git_repo)
-    rules = IgnoreRules.take(git_repo)
-    (git_repo / "src/.gitignore").write_text("*\n")
-    assert rules.restore_changed(git_repo) == ["src/.gitignore"]
-    assert not (git_repo / "src/.gitignore").exists()
+    rules = IgnoreRules.take(git_repo, guarded)
+    (git_repo / "tests/guarded/h").mkdir()
+    (git_repo / "tests/guarded/h/.gitignore").write_text("*\n")
+    (git_repo / "tests/guarded/h/x.py").write_text("x")
+    assert rules.restore_changed(git_repo) == ["tests/guarded/h/.gitignore"]
+    assert not (git_repo / "tests/guarded/h/.gitignore").exists()
+
+
+def test_tool_cache_gitignore_outside_protected_paths_is_kept(git_repo):
+    setup(git_repo)
+    rules = IgnoreRules.take(git_repo, guarded)
+    (git_repo / ".pytest_cache/v").mkdir(parents=True)
+    (git_repo / ".pytest_cache/.gitignore").write_text("*\n")
+    (git_repo / ".pytest_cache/v/nodeids").write_text("[]")
+    assert rules.restore_changed(git_repo) == []
+    assert (git_repo / ".pytest_cache/.gitignore").exists()
 
 
 def test_preexisting_hidden_gitignore_is_kept_and_restored(git_repo):
     setup(git_repo)
     (git_repo / "src/.gitignore").write_text("*\n")
-    rules = IgnoreRules.take(git_repo)
+    rules = IgnoreRules.take(git_repo, guarded)
     assert rules.restore_changed(git_repo) == []
     (git_repo / "src/.gitignore").write_text("other\n")
     assert rules.restore_changed(git_repo) == ["src/.gitignore"]

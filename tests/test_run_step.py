@@ -137,6 +137,36 @@ def test_ignored_pyc_from_check_under_guarded_is_not_violation(harness_repo, tmp
     assert st.status == DONE
 
 
+PYTEST_CACHE = (
+    "os.makedirs('.pytest_cache/v/cache', exist_ok=True); "
+    "open('.pytest_cache/.gitignore','w').write('# Created by pytest automatically.'+chr(10)+'*'+chr(10)); "
+    "open('.pytest_cache/CACHEDIR.TAG','w').write('Signature: 8a477f597d28d172789f06886806bc55'+chr(10)); "
+    "open('.pytest_cache/v/cache/nodeids','w').write('[]'); "
+)
+
+
+def test_tool_cache_from_check_is_not_violation_or_committed(harness_repo, tmp_path, monkeypatch):
+    cfg = harness_repo / ".harness/config.toml"
+    marker = "sys.exit(0 if os.path.exists('impl.txt') else 1)"
+    cfg.write_text(cfg.read_text().replace(marker, PYTEST_CACHE + marker))
+    git(harness_repo, "commit", "-qam", "check writes a pytest cache")
+    d = scenario(tmp_path, monkeypatch, [OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert (d / "count").read_text() == "1"
+    assert ".pytest_cache" not in git(harness_repo, "show", "--name-only", "HEAD")
+    assert (harness_repo / ".pytest_cache/.gitignore").exists()
+
+
+def test_self_ignoring_gitignore_hiding_guarded_files_is_violation(harness_repo, tmp_path, monkeypatch):
+    hide = {**OK, "write": {**OK["write"], "tests/guarded/h/.gitignore": "*\n", "tests/guarded/h/x.py": "x"}}
+    d = scenario(tmp_path, monkeypatch, [hide, OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert "tests/guarded/h/.gitignore" in (d / "prompt-2.md").read_text()
+    assert not (harness_repo / "tests/guarded/h/x.py").exists()
+
+
 def test_agent_gitignore_edit_is_violation_and_restored(harness_repo, tmp_path, monkeypatch):
     original = (harness_repo / ".gitignore").read_text()
     bad = {**OK, "write": {**OK["write"], ".gitignore": original + "secret\n"}}
