@@ -3,6 +3,14 @@
 > 상태: 초안 (축소판) · 2026-11-12
 > 표기: **[결정]** 사용자와 합의한 것 · **[판단]** 설계자가 정한 것(검토 대상) · **[빌더]** 구현자에게 맡기는 것
 
+> **구현(v2.0.0)과 달라진 점.** 본문은 구현 전 설계다. 리뷰를 거치며 코드에 더해진 것:
+> - `run` 시작 거부 조건 추가: `{prompt_file}` 없음, design.md·step 파일 없음, 없는 `--from` 번호, `work/*/state.json`·`state.json.*`·`runs/`가 gitignore되지 않음.
+> - 변조 범위 확대(§8.2): 모든 `.gitignore`·`.git/info/exclude`·`core.excludesFile` 변경, 자기 report 외의 `work/<task>/` 변경, index 플래그(assume-unchanged/skip-worktree)로 숨긴 수정. 도구 캐시(`CACHEDIR.TAG`가 있는 폴더)의 자기 무시 `.gitignore`는 보호 대상을 숨기지 않으면 허용.
+> - step마다 체크 후 변조 재검사, 브랜치 변경은 그 시도 실패, 에이전트 자체 커밋은 soft reset 후 판정.
+> - 멈춘 step의 변경은 `runs/step{N}-stopped.patch`로 빼고 작업 트리를 되돌림. git 오류(예: pre-commit 훅)도 `failed`로 저장.
+> - 체크 명령에도 `session_timeout` 적용. 마지막 커밋은 `reports/`만 담음.
+> - `harness check` CLI는 `runs/`에 로그를 남기지 않음(§9). `schema`는 정확히 일치해야 함(§3).
+
 ## 1. 의도
 
 에이전트로 개발할 때 쓰는 워크플로우를 **어느 코드베이스에든 셋팅**하고, **어느 코딩 에이전트**(Claude Code, Codex, Cursor 등)로든 같은 방식으로 돌리며, 작업을 거듭할수록 **그 코드베이스가 에이전트에게 더 좋은 상태가 되게** 한다.

@@ -44,4 +44,4 @@ harness check <step|final>      # config.toml의 단계별 체크 실행
 
 ## 설계 문서
 
-`docs/superpowers/specs/2026-11-12-harness-v2-design.md`
+`docs/design.md`
