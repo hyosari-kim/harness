@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,4 +30,6 @@ if report is not None:
     p = Path(m.group(0))
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(report, ensure_ascii=False))
+for args in action.get("git", []):
+    subprocess.run(["git", *args], check=True)
 sys.exit(action.get("exit", 0))

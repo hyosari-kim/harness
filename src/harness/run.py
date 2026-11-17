@@ -7,7 +7,16 @@ from typing import Callable
 from .agent import run_agent
 from .check import run_stage, tail
 from .config import Config
-from .git import commit_all, discard_changes, head, restore
+from .git import (
+    changes_since,
+    commit_all,
+    current_branch,
+    discard_changes,
+    head,
+    reset_soft,
+    restore,
+    switch_force,
+)
 from .prompt import build_prompt
 from .report import Report, ReportError, read_report
 from .state import DONE, STOPPED, State, StepState
@@ -44,9 +53,20 @@ def _stop(ctx: RunContext, n: int, start: str, reason: str, detail: str) -> Step
     return StepState(STOPPED, reason, detail)
 
 
+def _violations(ctx: RunContext, n: int, start: str) -> list[str]:
+    bad = set(find_violations(ctx.root, start, ctx.cfg))
+    task_dir = ctx.files.dir.relative_to(ctx.root).as_posix() + "/"
+    own_report = ctx.files.report_relpath(n)
+    for _, path in changes_since(ctx.root, start):
+        if path.startswith(task_dir) and path != own_report:
+            bad.add(path)
+    return sorted(bad)
+
+
 def run_step(ctx: RunContext, n: int, state: State) -> StepState:
     files, cfg, root = ctx.files, ctx.cfg, ctx.root
     start = head(root)
+    branch = current_branch(root)
     step_doc = files.step_doc(n).read_text(encoding="utf-8")
     prev_reports = _previous_reports(ctx, n, state)
     report_path = files.report_path(n)
@@ -72,14 +92,23 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
             cfg.session_timeout,
             prefix.with_suffix(".agent.log"),
         )
+        note = ""
+        if current_branch(root) != branch:
+            switch_force(root, branch)
+            prev_failure = "에이전트가 브랜치를 바꿨습니다 — 브랜치를 바꾸지 마세요"
+            continue
+        if head(root) != start:
+            reset_soft(root, start)
+            note = "\n에이전트가 커밋했습니다 — 커밋하지 마세요 (변경은 유지했습니다)"
+
         if result.failed:
-            prev_failure = "에이전트 실행 실패:\n" + result.output_tail
+            prev_failure = "에이전트 실행 실패:\n" + result.output_tail + note
             continue
 
         try:
             report = read_report(report_path)
         except ReportError as e:
-            prev_failure = f"report 오류: {e}"
+            prev_failure = f"report 오류: {e}" + note
             continue
 
         if report.blocked is not None:
@@ -91,15 +120,21 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
                 f"{pi['reason']}\n계획이 놓친 것: {pi['what_plan_missed']}",
             )
 
-        violations = find_violations(root, start, cfg)
+        violations = _violations(ctx, n, start)
         if violations:
             restore(root, start, violations)
-            prev_failure = "건드리면 안 되는 파일: " + ", ".join(violations)
+            prev_failure = "건드리면 안 되는 파일: " + ", ".join(violations) + note
             continue
 
         check = run_stage(cfg, root, "step", prefix.with_suffix(".check.log"))
         if not check.ok:
-            prev_failure = "체크 실패:\n" + tail(check.output)
+            prev_failure = "체크 실패:\n" + tail(check.output) + note
+            continue
+        # 체크 실행 중에도 파일이 바뀔 수 있다(테스트 코드가 import 시점에 덮어쓰기).
+        violations = _violations(ctx, n, start)
+        if violations:
+            restore(root, start, violations)
+            prev_failure = "체크 중 건드리면 안 되는 파일이 바뀌었습니다: " + ", ".join(violations) + note
             continue
 
         title = step_title(files, n)

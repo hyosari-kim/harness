@@ -130,3 +130,11 @@ def revert(root: Path, shas: list[str]) -> bool:
         return True
     _run(root, "revert", "--abort", check=False)
     return False
+
+
+def switch_force(root: Path, branch: str) -> None:
+    _run(root, "switch", "-q", "-f", branch)
+
+
+def reset_soft(root: Path, commit: str) -> None:
+    _run(root, "reset", "-q", "--soft", commit)

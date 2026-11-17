@@ -72,3 +72,46 @@ def test_previous_reports_reach_next_prompt(harness_repo, tmp_path, monkeypatch)
     state.steps[1] = run_step(ctx(harness_repo), 1, state)
     run_step(ctx(harness_repo), 2, state)
     assert "NOTE-X" in (d / "prompt-2.md").read_text()
+
+
+def test_check_that_rewrites_tests_is_caught_after_check(harness_repo, tmp_path, monkeypatch):
+    cfg = harness_repo / ".harness/config.toml"
+    text = cfg.read_text()
+    marker = "sys.exit(0 if os.path.exists('impl.txt') else 1)"
+    assert marker in text
+    cfg.write_text(text.replace(marker, "open('tests/test_existing.py','w').write('weak'); " + marker))
+    git(harness_repo, "commit", "-qam", "tweak check")
+    scenario(tmp_path, monkeypatch, [OK])
+    before = head(harness_repo)
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == STOPPED and st.reason == "failed"
+    assert "tests/test_existing.py" in st.detail
+    assert head(harness_repo) == before and is_clean(harness_repo)
+
+
+def test_agent_commit_is_folded_into_one_harness_commit(harness_repo, tmp_path, monkeypatch):
+    act = {**OK, "git": [["add", "-A"], ["commit", "-qm", "agent commit"]]}
+    scenario(tmp_path, monkeypatch, [act])
+    start = head(harness_repo)
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE and st.commit == head(harness_repo)
+    assert git(harness_repo, "rev-list", f"{start}..HEAD").split() == [st.commit]
+    assert git(harness_repo, "log", "-1", "--format=%s").startswith("feat(demo): step 1")
+    assert is_clean(harness_repo)
+
+
+def test_branch_switch_fails_attempt_and_returns(harness_repo, tmp_path, monkeypatch):
+    act = {**OK, "git": [["switch", "-q", "-c", "other"]]}
+    d = scenario(tmp_path, monkeypatch, [act, OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert "브랜치" in (d / "prompt-2.md").read_text()
+    assert git(harness_repo, "branch", "--show-current").strip() == "harness/demo"
+
+
+def test_task_docs_are_protected(harness_repo, tmp_path, monkeypatch):
+    d = scenario(tmp_path, monkeypatch, [{**OK, "write": {**OK["write"], "work/demo/steps/step2.md": "changed"}}, OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert "work/demo/steps/step2.md" in (d / "prompt-2.md").read_text()
+    assert "changed" not in (harness_repo / "work/demo/steps/step2.md").read_text()
