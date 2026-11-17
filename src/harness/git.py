@@ -42,6 +42,15 @@ def is_repo(root: Path) -> bool:
     return r.returncode == 0 and r.stdout.strip() == "true"
 
 
+def toplevel(path: Path) -> Path | None:
+    """path가 속한 저장소의 최상위 디렉터리. 저장소 밖이면 None."""
+    try:
+        r = _run(path, "rev-parse", "--show-toplevel", check=False)
+    except GitError:
+        return None
+    return Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+
+
 def head(root: Path) -> str:
     return _run(root, "rev-parse", "HEAD").stdout.strip()
 

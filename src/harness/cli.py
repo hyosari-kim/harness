@@ -7,10 +7,16 @@ from .check import run_stage
 from .init import run_init
 from .run import run_task
 from .config import ConfigError, load_config, version_warning
+from .git import toplevel
+
+
+def _root() -> Path:
+    cwd = Path.cwd()
+    return toplevel(cwd) or cwd
 
 
 def _check(stage: str) -> int:
-    root = Path.cwd()
+    root = _root()
     try:
         cfg = load_config(root)
     except ConfigError as e:
@@ -47,8 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         return _check(args.stage)
     if args.command == "run":
-        return run_task(Path.cwd(), args.task, args.from_step)
+        return run_task(_root(), args.task, args.from_step)
     if args.command == "init":
-        return run_init(Path.cwd(), args.dry_run)
+        return run_init(_root(), args.dry_run)
     parser.print_usage(sys.stderr)
     return 2

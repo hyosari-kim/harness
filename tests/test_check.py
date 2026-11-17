@@ -61,3 +61,19 @@ def test_check_timeout_kills_and_fails(tmp_path):
 def test_check_stdin_is_devnull(tmp_path):
     r = run_stage(cfg_with({"a": "cat; echo END"}, ["a"]), tmp_path, "step")
     assert r.ok and "END" in r.output
+
+
+def test_cli_check_from_subdirectory_uses_repo_root(git_repo, monkeypatch):
+    write(git_repo, VALID)
+    sub = git_repo / "src/deep"
+    sub.mkdir(parents=True)
+    monkeypatch.chdir(sub)
+    assert main(["check", "step"]) == 0
+
+
+def test_cli_run_from_subdirectory_uses_repo_root(harness_repo, tmp_path, monkeypatch, capsys):
+    from conftest import OK, scenario
+    scenario(tmp_path, monkeypatch, [OK])
+    monkeypatch.chdir(harness_repo / "work/demo")
+    assert main(["run", "demo", "--from", "9"]) == 2
+    assert "그런 step이 없습니다" in capsys.readouterr().out
