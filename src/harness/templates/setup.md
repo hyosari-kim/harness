@@ -20,7 +20,7 @@
 
 - `[guarded] paths`에는 기본으로 `tests/guarded/**`, `.harness/**`가 들어 있다. 여기에 **테스트 러너 설정 파일**을 추가한다: `vitest.config.*`, `vitest.integration.*`, `playwright.config.*`, `jest.config.*`, `pytest.ini`, `conftest.py`, `tox.ini`, `pyproject.toml`의 테스트 설정이 있다면 그 파일 등. 이유: 테스트 파일은 그대로 두고 러너 설정만 바꿔 테스트를 빼는 우회를 막는다.
 - `package.json`처럼 의존성 추가 때문에 무인 세션이 고쳐야 하는 파일은 넣지 않는다. 이 틈은 PR에서 사람이 확인한다.
-- 보호 경로 아래의 **무시된 파일(gitignore)**도 변조로 취급된다. 보호 경로 안에 gitignore 대상이 있으면 정리한다.
+- **ignore 규칙 변경**도 변조로 취급된다: 어느 위치든 `.gitignore`의 추가·수정·삭제, `.git/info/exclude` 내용 변경, `core.excludesFile` 설정 변경. 무시된 파일 자체(`__pycache__/`, `.env.local` 등)는 검사하지도 지우지도 않는다. 무인 세션이 `.gitignore`를 고쳐야 하는 작업이면 그 변경은 사람이 미리 커밋해 둔다.
 
 ### 1-3. 지원하지 않는 구성
 

@@ -100,22 +100,46 @@ def changes_since(root: Path, commit: str) -> list[tuple[str, str]]:
     return [(s, p) for p, s in result.items()]
 
 
-def ignored_untracked(root: Path) -> list[str]:
+def is_gitignore(path: str) -> bool:
+    name = path.lower()
+    return name == ".gitignore" or name.endswith("/.gitignore")
+
+
+def hidden_gitignores(root: Path) -> list[str]:
+    """스스로 무시되는(untracked + ignored) .gitignore. 무시된 디렉터리는 접어서 본다."""
     out = _run(
-        root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard"
+        root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"
     ).stdout
-    return _nul_split(out)
+    return [p for p in _nul_split(out) if is_gitignore(p)]
+
+
+def exclude_file(root: Path) -> Path:
+    return root / _run(root, "rev-parse", "--git-path", "info/exclude").stdout.strip()
+
+
+def get_config(root: Path, key: str) -> str | None:
+    r = _run(root, "config", "--get", key, check=False)
+    return r.stdout.rstrip("\n") if r.returncode == 0 else None
+
+
+def set_config(root: Path, key: str, value: str | None) -> None:
+    if value is None:
+        _run(root, "config", "--local", "--unset-all", key, check=False)
+    else:
+        _run(root, "config", "--local", key, value)
 
 
 def restore(root: Path, commit: str, paths: list[str]) -> None:
     existing = tracked_files(root, commit)
-    for path in paths:
+    # ignore 규칙(.gitignore)을 먼저 되돌린다. 그래야 원래 무시되던 파일(사람의 파일)이
+    # 새 파일로 보여 지워지는 일이 없다. 되돌린 뒤 무시되는 파일은 지우지 않는다.
+    for path in sorted(paths, key=lambda p: not is_gitignore(p)):
         if path in existing:
             _run(root, "checkout", commit, "--", path)
         else:
             _run(root, "rm", "-q", "-r", "--cached", "--ignore-unmatch", "--", path)
             target = root / path
-            if target.is_file() or target.is_symlink():
+            if (target.is_file() or target.is_symlink()) and not is_ignored(root, path):
                 target.unlink()
 
 

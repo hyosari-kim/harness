@@ -15,6 +15,7 @@ from .git import (
     GitError,
     head,
     is_clean,
+    is_gitignore,
     is_ignored,
     reset_soft,
     revert,
@@ -24,7 +25,7 @@ from .git import (
 from .prompt import build_prompt
 from .report import Report, ReportError, read_report
 from .state import DONE, STOPPED, State, StepState, load_state, save_state
-from .tamper import find_violations
+from .tamper import IgnoreRules, find_violations
 from .task import TaskError, TaskFiles, list_steps, open_items, step_title
 
 
@@ -53,6 +54,8 @@ def _stop(ctx: RunContext, n: int, start: str, reason: str, detail: str) -> Step
     report = files.report_path(n)
     if report.is_file():
         shutil.copyfile(report, files.runs_dir / f"step{n}-report.json")
+    # 바뀐 .gitignore가 새 파일을 숨기면 add -A가 놓쳐 트리가 더러워진다. 먼저 되돌린다.
+    restore(ctx.root, start, [p for _, p in changes_since(ctx.root, start) if is_gitignore(p)])
     discard_changes(ctx.root, start, files.runs_dir / f"step{n}-stopped.patch")
     return StepState(STOPPED, reason, detail)
 
@@ -71,6 +74,7 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
     files, cfg, root = ctx.files, ctx.cfg, ctx.root
     start = head(root)
     branch = current_branch(root)
+    ignore_rules = IgnoreRules.take(root)
     step_doc = files.step_doc(n).read_text(encoding="utf-8")
     prev_reports = _previous_reports(ctx, n, state)
     report_path = files.report_path(n)
@@ -96,6 +100,8 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
             cfg.session_timeout,
             prefix.with_suffix(".agent.log"),
         )
+        # 저장소 밖 ignore 설정은 다른 판정(add -A, 변조 검사)보다 먼저 되돌린다.
+        ignore_bad = ignore_rules.restore_changed(root)
         note = ""
         if current_branch(root) != branch:
             switch_force(root, branch)
@@ -124,9 +130,10 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
                 f"{pi['reason']}\n계획이 놓친 것: {pi['what_plan_missed']}",
             )
 
-        violations = _violations(ctx, n, start)
-        if violations:
-            restore(root, start, violations)
+        bad_paths = _violations(ctx, n, start)
+        if ignore_bad or bad_paths:
+            restore(root, start, bad_paths)
+            violations = ignore_bad + bad_paths
             prev_failure = "건드리면 안 되는 파일: " + ", ".join(violations) + note
             continue
 
@@ -135,9 +142,11 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
             prev_failure = "체크 실패:\n" + tail(check.output) + note
             continue
         # 체크 실행 중에도 파일이 바뀔 수 있다(테스트 코드가 import 시점에 덮어쓰기).
-        violations = _violations(ctx, n, start)
-        if violations:
-            restore(root, start, violations)
+        ignore_bad = ignore_rules.restore_changed(root)
+        bad_paths = _violations(ctx, n, start)
+        if ignore_bad or bad_paths:
+            restore(root, start, bad_paths)
+            violations = ignore_bad + bad_paths
             prev_failure = "체크 중 건드리면 안 되는 파일이 바뀌었습니다: " + ", ".join(violations) + note
             continue
 

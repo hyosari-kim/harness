@@ -82,3 +82,15 @@ def test_cli_run_wires_from(harness_repo, tmp_path, monkeypatch):
     scenario(tmp_path, monkeypatch, [OK])
     monkeypatch.chdir(harness_repo)
     assert main(["run", "demo", "--from", "9"]) == 2
+
+
+def test_preexisting_ignored_file_under_guarded_survives(harness_repo, tmp_path, monkeypatch):
+    p = harness_repo / ".gitignore"
+    p.write_text(p.read_text() + ".env.local\n")
+    git(harness_repo, "commit", "-qam", "ignore env")
+    env = harness_repo / "tests/guarded/.env.local"
+    env.parent.mkdir(parents=True, exist_ok=True)
+    env.write_text("SECRET=1\n")
+    scenario(tmp_path, monkeypatch, [{**OK, "write": {"impl.txt": "final-ok"}}])
+    assert run_task(harness_repo, "demo", out=lambda s: None) == 0
+    assert env.read_text() == "SECRET=1\n"

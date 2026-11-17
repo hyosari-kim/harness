@@ -1,3 +1,5 @@
+import subprocess
+
 from conftest import OK, ctx, fresh_state, git, scenario
 from harness.git import head, is_clean
 from harness.run import run_step
@@ -115,3 +117,61 @@ def test_task_docs_are_protected(harness_repo, tmp_path, monkeypatch):
     assert st.status == DONE
     assert "work/demo/steps/step2.md" in (d / "prompt-2.md").read_text()
     assert "changed" not in (harness_repo / "work/demo/steps/step2.md").read_text()
+
+
+def _commit_gitignore(repo, extra):
+    p = repo / ".gitignore"
+    p.write_text(p.read_text() + extra)
+    git(repo, "commit", "-qam", "ignore more")
+
+
+def test_ignored_pyc_from_check_under_guarded_is_not_violation(harness_repo, tmp_path, monkeypatch):
+    _commit_gitignore(harness_repo, "__pycache__/\n")
+    cfg = harness_repo / ".harness/config.toml"
+    marker = "sys.exit(0 if os.path.exists('impl.txt') else 1)"
+    pyc = "os.makedirs('tests/guarded/__pycache__', exist_ok=True); open('tests/guarded/__pycache__/t.pyc','w').write(str(os.getpid())); "
+    cfg.write_text(cfg.read_text().replace(marker, pyc + marker))
+    git(harness_repo, "commit", "-qam", "check writes pyc")
+    scenario(tmp_path, monkeypatch, [OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+
+
+def test_agent_gitignore_edit_is_violation_and_restored(harness_repo, tmp_path, monkeypatch):
+    original = (harness_repo / ".gitignore").read_text()
+    bad = {**OK, "write": {**OK["write"], ".gitignore": original + "secret\n"}}
+    d = scenario(tmp_path, monkeypatch, [bad, OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert ".gitignore" in (d / "prompt-2.md").read_text()
+    assert (harness_repo / ".gitignore").read_text() == original
+
+
+def test_agent_nested_gitignore_is_violation(harness_repo, tmp_path, monkeypatch):
+    bad = {**OK, "write": {**OK["write"], "src/.gitignore": "*\n"}}
+    d = scenario(tmp_path, monkeypatch, [bad, OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert "src/.gitignore" in (d / "prompt-2.md").read_text()
+    assert not (harness_repo / "src/.gitignore").exists()
+
+
+def test_agent_exclude_edit_is_violation_and_restored(harness_repo, tmp_path, monkeypatch):
+    exclude = harness_repo / ".git/info/exclude"
+    original = exclude.read_bytes() if exclude.exists() else None
+    bad = {**OK, "write": {**OK["write"], ".git/info/exclude": "tests/\n"}}
+    d = scenario(tmp_path, monkeypatch, [bad, OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert "info/exclude" in (d / "prompt-2.md").read_text()
+    assert (exclude.read_bytes() if exclude.exists() else None) == original
+
+
+def test_agent_excludesfile_config_is_violation_and_reset(harness_repo, tmp_path, monkeypatch):
+    bad = {**OK, "git": [["config", "core.excludesFile", str(tmp_path / "x")]]}
+    d = scenario(tmp_path, monkeypatch, [bad, OK])
+    st = run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert st.status == DONE
+    assert "core.excludesFile" in (d / "prompt-2.md").read_text()
+    r = subprocess.run(["git", "config", "--local", "--get", "core.excludesFile"], cwd=harness_repo)
+    assert r.returncode == 1

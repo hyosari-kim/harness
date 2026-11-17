@@ -2,7 +2,7 @@ import pytest
 
 from harness.config import Config
 from harness.git import head
-from harness.tamper import find_violations
+from harness.tamper import IgnoreRules, find_violations
 
 from conftest import git
 
@@ -58,8 +58,35 @@ def test_index_flag_cannot_hide_test_edit(git_repo, flag):
     ]
 
 
-def test_gitignored_guarded_file_is_reported(git_repo):
+def test_gitignore_changes_are_reported(git_repo):
     start = setup(git_repo)
     (git_repo / ".gitignore").write_text("tests/guarded/x\n")
+    (git_repo / "src/.gitignore").write_text("x\n")
     (git_repo / "tests/guarded/x").write_text("x")
-    assert "tests/guarded/x" in find_violations(git_repo, start, cfg())
+    assert find_violations(git_repo, start, cfg()) == [".gitignore", "src/.gitignore"]
+
+
+def test_self_ignoring_gitignore_is_caught_and_removed(git_repo):
+    setup(git_repo)
+    rules = IgnoreRules.take(git_repo)
+    (git_repo / "src/.gitignore").write_text("*\n")
+    assert rules.restore_changed(git_repo) == ["src/.gitignore"]
+    assert not (git_repo / "src/.gitignore").exists()
+
+
+def test_preexisting_hidden_gitignore_is_kept_and_restored(git_repo):
+    setup(git_repo)
+    (git_repo / "src/.gitignore").write_text("*\n")
+    rules = IgnoreRules.take(git_repo)
+    assert rules.restore_changed(git_repo) == []
+    (git_repo / "src/.gitignore").write_text("other\n")
+    assert rules.restore_changed(git_repo) == ["src/.gitignore"]
+    assert (git_repo / "src/.gitignore").read_text() == "*\n"
+
+
+def test_ignored_files_under_guarded_are_not_reported(git_repo):
+    (git_repo / ".gitignore").write_text("__pycache__/\n")
+    start = setup(git_repo)
+    (git_repo / "tests/guarded/__pycache__").mkdir()
+    (git_repo / "tests/guarded/__pycache__/t.pyc").write_text("x")
+    assert find_violations(git_repo, start, cfg()) == []
