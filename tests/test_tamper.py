@@ -42,3 +42,25 @@ def test_guarded_match_is_case_insensitive(git_repo, monkeypatch):
     start = setup(git_repo)
     monkeypatch.setattr("harness.tamper.changes_since", lambda r, s: [("A", "Tests/Guarded/x.py")])
     assert find_violations(git_repo, start, cfg()) == ["Tests/Guarded/x.py"]
+
+
+import pytest
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_index_flag_cannot_hide_test_edit(git_repo, flag):
+    start = setup(git_repo)
+    git(git_repo, "update-index", flag, "tests/test_a.py", "tests/guarded/test_g.py")
+    (git_repo / "tests/test_a.py").write_text("weakened")
+    (git_repo / "tests/guarded/test_g.py").unlink()
+    assert find_violations(git_repo, start, cfg()) == [
+        "tests/guarded/test_g.py",
+        "tests/test_a.py",
+    ]
+
+
+def test_gitignored_guarded_file_is_reported(git_repo):
+    start = setup(git_repo)
+    (git_repo / ".gitignore").write_text("tests/guarded/x\n")
+    (git_repo / "tests/guarded/x").write_text("x")
+    assert "tests/guarded/x" in find_violations(git_repo, start, cfg())

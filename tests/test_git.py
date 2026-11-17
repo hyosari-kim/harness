@@ -134,3 +134,11 @@ def test_revert_failing_before_sequencer_returns_false(git_repo):
     before = head(git_repo)
     assert revert(git_repo, [s1]) is False
     assert head(git_repo) == before
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_changes_since_sees_flagged_paths(git_repo, flag):
+    start = head(git_repo)
+    git(git_repo, "update-index", flag, "README.md")
+    (git_repo / "README.md").write_text("changed\n")
+    assert ("M", "README.md") in changes_since(git_repo, start)

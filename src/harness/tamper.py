@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from harness.config import Config
-from harness.git import changes_since, tracked_files
+from harness.git import changes_since, ignored_untracked, tracked_files
 from harness.paths import match_any
 
 
@@ -17,5 +17,9 @@ def find_violations(root: Path, start: str, cfg: Config) -> list[str]:
         if match_any(path.lower(), guarded):
             bad.add(path)
         elif status != "A" and path in existing and match_any(path, cfg.test_patterns):
+            bad.add(path)
+    # .gitignore로 숨긴 파일은 changes_since에 보이지 않으므로 가드 경로만 별도로 확인한다.
+    for path in ignored_untracked(root):
+        if match_any(path.lower(), guarded):
             bad.add(path)
     return sorted(bad)

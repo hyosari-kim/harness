@@ -68,7 +68,21 @@ def changes_since(root: Path, commit: str) -> list[tuple[str, str]]:
     untracked = _run(root, "ls-files", "--others", "--exclude-standard", "-z").stdout
     for path in _nul_split(untracked):
         result.setdefault(path, "A")
+    # assume-unchanged / skip-worktree 플래그는 diff에서 변경을 숨긴다. 플래그가 붙은
+    # 경로는 내용을 보지 않고 보수적으로 변경으로 보고한다(오탐은 재시도 비용뿐).
+    existing = tracked_files(root, commit)
+    for entry in _nul_split(_run(root, "ls-files", "-v", "-z").stdout):
+        tag, path = entry[0], entry[2:]
+        if tag.islower() or tag == "S":
+            result[path] = "M" if path in existing else "A"
     return [(s, p) for p, s in result.items()]
+
+
+def ignored_untracked(root: Path) -> list[str]:
+    out = _run(
+        root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard"
+    ).stdout
+    return _nul_split(out)
 
 
 def restore(root: Path, commit: str, paths: list[str]) -> None:
