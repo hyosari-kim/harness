@@ -137,8 +137,13 @@ def test_revert_failing_before_sequencer_returns_false(git_repo):
 
 
 @pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
-def test_changes_since_sees_flagged_paths(git_repo, flag):
+def test_changes_since_flagged_paths_compare_content(git_repo, flag):
+    (git_repo / "b.txt").write_text("b\n")
+    git(git_repo, "add", "-A")
+    git(git_repo, "commit", "-qm", "b")
     start = head(git_repo)
-    git(git_repo, "update-index", flag, "README.md")
+    git(git_repo, "update-index", flag, "README.md", "b.txt")
+    assert changes_since(git_repo, start) == []
     (git_repo / "README.md").write_text("changed\n")
-    assert ("M", "README.md") in changes_since(git_repo, start)
+    (git_repo / "b.txt").unlink()
+    assert sorted(changes_since(git_repo, start)) == [("D", "b.txt"), ("M", "README.md")]

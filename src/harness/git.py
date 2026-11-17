@@ -69,12 +69,23 @@ def changes_since(root: Path, commit: str) -> list[tuple[str, str]]:
     for path in _nul_split(untracked):
         result.setdefault(path, "A")
     # assume-unchanged / skip-worktree 플래그는 diff에서 변경을 숨긴다. 플래그가 붙은
-    # 경로는 내용을 보지 않고 보수적으로 변경으로 보고한다(오탐은 재시도 비용뿐).
-    existing = tracked_files(root, commit)
+    # 경로만 작업 트리 내용을 start의 blob과 직접 비교한다.
+    flagged = []
     for entry in _nul_split(_run(root, "ls-files", "-v", "-z").stdout):
-        tag, path = entry[0], entry[2:]
-        if tag.islower() or tag == "S":
-            result[path] = "M" if path in existing else "A"
+        if entry[0].islower() or entry[0] == "S":
+            flagged.append(entry[2:])
+    if flagged:
+        blobs = {}
+        for rec in _nul_split(_run(root, "ls-tree", "-r", "-z", commit).stdout):
+            meta, _, path = rec.partition("\t")
+            blobs[path] = meta.split()[2]
+        for path in flagged:
+            if path not in blobs:
+                result[path] = "A"
+            elif not (root / path).exists():
+                result[path] = "D"
+            elif _run(root, "hash-object", "--", path).stdout.strip() != blobs[path]:
+                result[path] = "M"
     return [(s, p) for p, s in result.items()]
 
 

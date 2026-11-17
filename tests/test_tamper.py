@@ -1,3 +1,5 @@
+import pytest
+
 from harness.config import Config
 from harness.git import head
 from harness.tamper import find_violations
@@ -42,9 +44,6 @@ def test_guarded_match_is_case_insensitive(git_repo, monkeypatch):
     start = setup(git_repo)
     monkeypatch.setattr("harness.tamper.changes_since", lambda r, s: [("A", "Tests/Guarded/x.py")])
     assert find_violations(git_repo, start, cfg()) == ["Tests/Guarded/x.py"]
-
-
-import pytest
 
 
 @pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
