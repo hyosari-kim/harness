@@ -1,0 +1,103 @@
+"""git 도우미. 경로는 항상 따옴표 없는 원본 문자열(저장소 기준 POSIX)로 다룬다."""
+
+import subprocess
+from pathlib import Path
+
+
+class GitError(Exception):
+    pass
+
+
+def _run(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    try:
+        result = subprocess.run(
+            ["git", "--literal-pathspecs", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+    except OSError as e:
+        raise GitError(f"git을 실행할 수 없습니다: {e}") from e
+    if check and result.returncode != 0:
+        raise GitError(
+            f"git {' '.join(args)} 실패 (종료 코드 {result.returncode}): {result.stderr.strip()}"
+        )
+    return result
+
+
+def _nul_split(out: str) -> list[str]:
+    return [p for p in out.split("\0") if p]
+
+
+def is_repo(root: Path) -> bool:
+    try:
+        r = _run(root, "rev-parse", "--is-inside-work-tree", check=False)
+    except (GitError, FileNotFoundError, NotADirectoryError):
+        return False
+    return r.returncode == 0 and r.stdout.strip() == "true"
+
+
+def head(root: Path) -> str:
+    return _run(root, "rev-parse", "HEAD").stdout.strip()
+
+
+def current_branch(root: Path) -> str:
+    return _run(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+
+
+def is_clean(root: Path) -> bool:
+    return _run(root, "status", "--porcelain").stdout.strip() == ""
+
+
+def tracked_files(root: Path, commit: str) -> set[str]:
+    out = _run(root, "ls-tree", "-r", "-z", "--name-only", commit).stdout
+    return set(_nul_split(out))
+
+
+def changes_since(root: Path, commit: str) -> list[tuple[str, str]]:
+    out = _run(root, "diff", "--name-status", "--no-renames", "-z", commit).stdout
+    parts = _nul_split(out)
+    result: dict[str, str] = {}
+    for status, path in zip(parts[0::2], parts[1::2]):
+        result[path] = status[0]
+    untracked = _run(root, "ls-files", "--others", "--exclude-standard", "-z").stdout
+    for path in _nul_split(untracked):
+        result.setdefault(path, "A")
+    return [(s, p) for p, s in result.items()]
+
+
+def restore(root: Path, commit: str, paths: list[str]) -> None:
+    existing = tracked_files(root, commit)
+    for path in paths:
+        if path in existing:
+            _run(root, "checkout", commit, "--", path)
+        else:
+            _run(root, "rm", "-q", "-r", "--cached", "--ignore-unmatch", "--", path)
+            target = root / path
+            if target.is_file() or target.is_symlink():
+                target.unlink()
+
+
+def discard_changes(root: Path, commit: str, patch_path: Path) -> None:
+    _run(root, "add", "-A")
+    patch = _run(root, "diff", "--cached", "--binary", commit).stdout
+    patch_path.write_text(patch, encoding="utf-8")
+    _run(root, "reset", "-q", "--hard", commit)
+
+
+def commit_all(root: Path, message: str) -> str | None:
+    _run(root, "add", "-A")
+    if _run(root, "diff", "--cached", "--quiet", check=False).returncode == 0:
+        return None
+    _run(root, "commit", "-q", "-m", message)
+    return head(root)
+
+
+def revert(root: Path, shas: list[str]) -> bool:
+    if not shas:
+        return True
+    if _run(root, "revert", "--no-edit", *shas, check=False).returncode == 0:
+        return True
+    _run(root, "revert", "--abort")
+    return False
