@@ -61,9 +61,8 @@ def run_agent(
                 proc.wait(timeout=KILL_WAIT)
             except subprocess.TimeoutExpired:
                 pass
-        except BaseException:
+        finally:
             _killpg(proc)
-            raise
         if timed_out:
             log.write(f"\n타임아웃({timeout}초)\n".encode("utf-8"))
     return AgentResult(timed_out or proc.returncode != 0, _read_tail(log_path))

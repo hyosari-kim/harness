@@ -32,10 +32,14 @@ def test_timeout_kills_process_group(tmp_path):
 def test_exit_zero_with_lingering_background_process_returns_fast(tmp_path):
     p = tmp_path / "p"
     p.write_text("")
+    marker = tmp_path / "bg_alive"
     start = time.monotonic()
-    r = run_agent("echo done; sleep 30 &", p, tmp_path, 60, tmp_path / "l")
+    cmd = f"echo done; (sleep 2; touch {marker}) &"
+    r = run_agent(cmd, p, tmp_path, 60, tmp_path / "l")
     assert time.monotonic() - start < 5
     assert not r.failed and "done" in r.output_tail
+    time.sleep(3)
+    assert not marker.exists()
 
 
 def test_prompt_path_with_single_quote(tmp_path):
