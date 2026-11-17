@@ -10,6 +10,7 @@ from .config import Config, ConfigError, load_config, version_warning
 from .git import (
     changes_since,
     commit_all,
+    commit_paths,
     current_branch,
     discard_changes,
     GitError,
@@ -260,7 +261,10 @@ def run_task(
             save_state(files.state_path, state)
             out(f"final 체크 실패:\n{tail(check.output)}\n로그: {files.runs_dir / 'final.check.log'}")
             return 1
-        commit_all(root, f"chore({task}): reports")
+        if files.reports_dir.exists():
+            reports = files.reports_dir.relative_to(root).as_posix()
+            commit_paths(root, f"chore({task}): reports", [reports])
+        leftover = sorted(p for _, p in changes_since(root, head(root)))
     except (GitError, OSError) as e:
         state.final = StepState(STOPPED, "failed", f"git/파일 오류: {e}")
         save_state(files.state_path, state)
@@ -268,5 +272,7 @@ def run_task(
         return 1
     state.final = StepState(DONE)
     save_state(files.state_path, state)
+    if leftover:
+        out("커밋하지 않은 변경이 남아 있습니다(직접 확인하세요): " + ", ".join(leftover))
     out("모든 step과 final 체크를 통과했습니다. PR을 올리세요.")
     return 0

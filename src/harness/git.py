@@ -158,6 +158,15 @@ def commit_all(root: Path, message: str) -> str | None:
     return head(root)
 
 
+def commit_paths(root: Path, message: str, paths: list[str]) -> str | None:
+    """paths 아래 변경만 커밋한다. 커밋할 것이 없으면 None."""
+    _run(root, "add", "-A", "--", *paths)
+    if _run(root, "diff", "--cached", "--quiet", "--", *paths, check=False).returncode == 0:
+        return None
+    _run(root, "commit", "-q", "-m", message, "--", *paths)
+    return head(root)
+
+
 def revert(root: Path, shas: list[str]) -> bool:
     if not shas:
         return True

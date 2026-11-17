@@ -130,3 +130,18 @@ def test_git_error_in_final_commit_saves_state(harness_repo, tmp_path, monkeypat
     s = load_state(TaskFiles(harness_repo, "demo").state_path, [1, 2])
     assert (s.final.status, s.final.reason) == (STOPPED, "failed")
     assert "commit 실패" in s.final.detail
+
+
+def test_final_commit_only_stages_reports(harness_repo, tmp_path, monkeypatch):
+    cfg = harness_repo / ".harness/config.toml"
+    marker = "sys.exit(0 if 'final-ok' in open('impl.txt').read() else 1)"
+    text = cfg.read_text()
+    assert marker in text
+    cfg.write_text(text.replace(marker, "open('stray.txt','w').write('x'); " + marker))
+    git(harness_repo, "commit", "-qam", "final writes stray")
+    scenario(tmp_path, monkeypatch, [{**OK, "write": {"impl.txt": "final-ok"}}])
+    lines = []
+    assert run_task(harness_repo, "demo", out=lines.append) == 0
+    assert "stray.txt" not in git(harness_repo, "ls-tree", "-r", "--name-only", "HEAD")
+    assert (harness_repo / "stray.txt").exists()
+    assert "stray.txt" in "\n".join(lines)
