@@ -69,3 +69,9 @@ def test_prompt_without_retry_has_no_failure_section():
 
 def test_template_is_package_data():
     assert (files("harness") / "templates/role_prompt.md").read_text(encoding="utf-8")
+
+
+def test_report_path_is_directory_is_report_error(tmp_path):
+    (tmp_path / "r.json").mkdir()
+    with pytest.raises(ReportError):
+        read_report(tmp_path / "r.json")

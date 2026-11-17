@@ -32,6 +32,8 @@ def read_report(path: Path) -> Report:
         obj = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise ReportError(f"report not found: {path}")
+    except OSError as e:
+        raise ReportError(f"report cannot be read: {e}")
     except (UnicodeDecodeError, json.JSONDecodeError) as e:
         raise ReportError(f"report is not valid JSON: {e}")
     if not isinstance(obj, dict):
