@@ -103,3 +103,37 @@ def test_dry_run_labels_actions(git_repo):
     run_init(git_repo, dry_run=True, out=lines.append)
     joined = "\n".join(lines)
     assert "만듦" in joined and "블록 추가" in joined and "줄 추가" in joined
+
+
+def test_failure_outside_harness_dir_keeps_reinit_possible(git_repo):
+    (git_repo / "tests").write_text("a file, not a dir\n")
+    lines = []
+    assert run_init(git_repo, confirm=YES, out=lines.append) == 2
+    assert not (git_repo / ".harness").exists()
+    joined = "\n".join(lines)
+    assert "tests/guarded/.gitkeep" in joined and "완료: " in joined
+
+
+def test_failure_inside_harness_dir_reports_progress(git_repo, monkeypatch):
+    import harness.init as mod
+
+    real = mod._write
+
+    def flaky(path, text):
+        if path.name == "setup.md":
+            raise OSError("disk full")
+        real(path, text)
+
+    monkeypatch.setattr(mod, "_write", flaky)
+    lines = []
+    assert run_init(git_repo, confirm=YES, out=lines.append) == 2
+    joined = "\n".join(lines)
+    assert "완료: 만듦: .harness/config.toml" in joined
+    assert "disk full" in joined and ".harness/setup.md" in joined
+    assert "실행하지 않음" in joined and ".harness/guides/visualize.md" in joined
+
+
+def test_claude_md_line_detection_ignores_whitespace(git_repo):
+    (git_repo / "CLAUDE.md").write_text("  @AGENTS.md  \n")
+    run_init(git_repo, confirm=YES, out=lambda s: None)
+    assert (git_repo / "CLAUDE.md").read_text() == "  @AGENTS.md  \n"

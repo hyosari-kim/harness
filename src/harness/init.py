@@ -71,7 +71,7 @@ def _claude_action(root: Path) -> Action:
     path = root / "CLAUDE.md"
     if not path.exists():
         return _create(root, "CLAUDE.md", CLAUDE_LINE + "\n")
-    if CLAUDE_LINE in path.read_text(encoding="utf-8").splitlines():
+    if CLAUDE_LINE in (l.strip() for l in path.read_text(encoding="utf-8").splitlines()):
         return _skip("CLAUDE.md", f"{CLAUDE_LINE} 줄")
     return Action(f"줄 추가: CLAUDE.md ({CLAUDE_LINE})", lambda: _append(path, CLAUDE_LINE, blank_line=False))
 
@@ -95,16 +95,17 @@ def plan_init(root: Path) -> list[Action]:
         raise InitError("git 저장소가 아닙니다. 저장소 안에서 실행하세요.")
     if (root / ".harness").exists():
         raise InitError(".harness/가 이미 있습니다. 재셋팅·업그레이드는 지원하지 않습니다.")
+    # .harness/는 "초기화됨" 표시이므로 마지막에 쓴다. 앞에서 실패해도 다시 init할 수 있다.
     return [
-        _create(root, ".harness/config.toml", _template("config.toml")),
-        _create(root, ".harness/workflow.md", _template("workflow.md")),
-        _create(root, ".harness/setup.md", _template("setup.md")),
-        _create(root, ".harness/guides/visualize.md", _template("visualize.md")),
         _agents_action(root),
         _claude_action(root),
         _create_if_missing(root, ".github/workflows/harness.yml", _template("harness.yml")),
         _create_if_missing(root, "tests/guarded/.gitkeep", ""),
         _gitignore_action(root),
+        _create(root, ".harness/config.toml", _template("config.toml")),
+        _create(root, ".harness/workflow.md", _template("workflow.md")),
+        _create(root, ".harness/setup.md", _template("setup.md")),
+        _create(root, ".harness/guides/visualize.md", _template("visualize.md")),
     ]
 
 
@@ -131,8 +132,15 @@ def run_init(
     if answer.strip().lower() not in ("y", "yes"):
         out("취소했습니다. 아무것도 바꾸지 않았습니다.")
         return 1
-    for a in actions:
-        a.apply()
+    for i, a in enumerate(actions):
+        try:
+            a.apply()
+        except OSError as e:
+            out(f"실패: {a.description} ({e})")
+            for rest in actions[i + 1 :]:
+                out(f"실행하지 않음: {rest.description}")
+            return 2
+        out(f"완료: {a.description}")
     out("완료했습니다.")
     out("에이전트에서 harness 셋팅을 진행하세요 (.harness/setup.md)")
     return 0
