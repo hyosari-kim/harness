@@ -54,6 +54,17 @@ def is_clean(root: Path) -> bool:
     return _run(root, "status", "--porcelain").stdout.strip() == ""
 
 
+def is_ignored(root: Path, path: str) -> bool:
+    # check-ignore는 --literal-pathspecs를 지원하지 않아 _run을 쓰지 않는다.
+    try:
+        r = subprocess.run(["git", "check-ignore", "-q", path], cwd=root, capture_output=True)
+    except OSError as e:
+        raise GitError(f"git을 실행할 수 없습니다: {e}") from e
+    if r.returncode > 1:
+        raise GitError(f"git check-ignore 실패: {r.stderr.decode(errors='replace').strip()}")
+    return r.returncode == 0
+
+
 def tracked_files(root: Path, commit: str) -> set[str]:
     out = _run(root, "ls-tree", "-r", "-z", "--name-only", commit).stdout
     return set(_nul_split(out))

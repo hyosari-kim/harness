@@ -6,22 +6,26 @@ from typing import Callable
 
 from .agent import run_agent
 from .check import run_stage, tail
-from .config import Config
+from .config import Config, ConfigError, load_config, version_warning
 from .git import (
     changes_since,
     commit_all,
     current_branch,
     discard_changes,
+    GitError,
     head,
+    is_clean,
+    is_ignored,
     reset_soft,
+    revert,
     restore,
     switch_force,
 )
 from .prompt import build_prompt
 from .report import Report, ReportError, read_report
-from .state import DONE, STOPPED, State, StepState
+from .state import DONE, STOPPED, State, StepState, load_state, save_state
 from .tamper import find_violations
-from .task import TaskFiles, step_title
+from .task import TaskError, TaskFiles, list_steps, open_items, step_title
 
 
 @dataclass
@@ -142,3 +146,92 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
         return StepState(DONE, commit=commit_all(root, message))
 
     return _stop(ctx, n, start, "failed", prev_failure or "")
+
+
+def _refusal(root: Path, task: str, from_step: int | None, out) -> tuple[Config, TaskFiles, list[int]] | None:
+    """시작 확인. 거부하면 이유를 출력하고 None."""
+    files = TaskFiles(root, task)
+    try:
+        cfg = load_config(root)
+        warning = version_warning(cfg)
+        if warning:
+            out(warning)
+        if "{prompt_file}" not in cfg.agent_command:
+            out("agent.command에 {prompt_file}이 없습니다. 설정을 확인하세요.")
+            return None
+        if not files.design.is_file():
+            out(f"{files.design}이(가) 없습니다. 먼저 계획을 세우세요.")
+            return None
+        items = open_items(files.design.read_text(encoding="utf-8"))
+        if items:
+            out("design.md에 미결 사항이 남아 있습니다:\n" + "\n".join(items))
+            return None
+        steps = list_steps(files)
+        if not steps:
+            out(f"{files.steps_dir}에 step 파일이 없습니다.")
+            return None
+        if not is_clean(root):
+            out("커밋되지 않은 변경이 있습니다. 먼저 커밋하세요.")
+            return None
+        if current_branch(root) != f"harness/{task}":
+            out(f"브랜치가 harness/{task}이(가) 아닙니다 (현재 {current_branch(root)}).")
+            return None
+        if from_step is not None and from_step not in steps:
+            out(f"--from {from_step}: 그런 step이 없습니다 (있는 step: {steps}).")
+            return None
+        rel = files.dir.relative_to(root).as_posix()
+        for path in (f"{rel}/state.json", f"{rel}/runs/x"):
+            if not is_ignored(root, path):
+                out(f".gitignore에 {rel}/state.json 과 {rel}/runs/ 를 추가하고 커밋하세요.")
+                return None
+    except (ConfigError, TaskError, GitError) as e:
+        out(str(e))
+        return None
+    return cfg, files, steps
+
+
+def run_task(
+    root: Path,
+    task: str,
+    from_step: int | None = None,
+    out: Callable[[str], None] = print,
+) -> int:
+    checked = _refusal(root, task, from_step, out)
+    if checked is None:
+        return 2
+    cfg, files, steps = checked
+    try:
+        state = load_state(files.state_path, steps)
+    except TaskError as e:
+        out(str(e))
+        return 2
+    if from_step is not None:
+        if not revert(root, state.reset_from(from_step)):
+            out("revert 충돌 — 직접 정리한 뒤 다시 실행하세요")
+            return 1
+        save_state(files.state_path, state)
+
+    out(f"작업 {task}:")
+    for n in steps:
+        out(f"  step {n}: {step_title(files, n)} [{state.steps[n].status}]")
+
+    ctx = RunContext(root, cfg, files, out)
+    while (n := state.next_step()) is not None:
+        result = run_step(ctx, n, state)
+        state.steps[n] = result
+        save_state(files.state_path, state)
+        if result.status == STOPPED:
+            out(f"step {n} 중단: {result.reason}\n{result.detail}\n로그: {files.runs_dir}")
+            return 1
+
+    check = run_stage(cfg, root, "final", files.runs_dir / "final.check.log")
+    if not check.ok:
+        state.final = StepState(STOPPED, "final_failed", tail(check.output))
+        save_state(files.state_path, state)
+        out(f"final 체크 실패:\n{tail(check.output)}\n로그: {files.runs_dir / 'final.check.log'}")
+        return 1
+    commit_all(root, f"chore({task}): reports")
+    state.final = StepState(DONE)
+    save_state(files.state_path, state)
+    out("모든 step과 final 체크를 통과했습니다. PR을 올리세요.")
+    return 0
