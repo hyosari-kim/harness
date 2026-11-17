@@ -7,7 +7,7 @@
 ## 설치
 
 ```bash
-uv tool install git+<레포 URL>
+uv tool install git+https://github.com/hyosari-kim/harness
 harness --version
 ```
 

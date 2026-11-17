@@ -37,3 +37,10 @@ def test_setup_runner_configs_use_any_depth_globs():
     for word in ["**/conftest.py", "**/vitest.config.*", "**/playwright.config.*", "**/pytest.ini", "**/jest.config.*"]:
         assert word in t, word
     assert "`conftest.py`" not in t
+
+
+def test_readme_install_line_matches_install_source():
+    from pathlib import Path
+    from harness import INSTALL_SOURCE
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert f"uv tool install {INSTALL_SOURCE}\n" in readme
