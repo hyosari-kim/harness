@@ -43,7 +43,7 @@ class TaskFiles:
         return self.steps_dir / f"step{n}.md"
 
     def report_path(self, n: int) -> Path:
-        return self.reports_dir / f"step{n}.md"
+        return self.reports_dir / f"step{n}.json"
 
     def report_relpath(self, n: int) -> str:
         return self.report_path(n).relative_to(self.root).as_posix()

@@ -16,7 +16,8 @@ def test_list_steps_numeric_order_and_filter(tmp_path):
 def test_task_files_paths(tmp_path):
     f = TaskFiles(tmp_path, "demo")
     assert f.dir == tmp_path / "work" / "demo"
-    assert f.report_relpath(2) == f.report_path(2).relative_to(tmp_path).as_posix()
+    assert f.report_relpath(2) == "work/demo/reports/step2.json"
+    assert f.report_path(2) == tmp_path / "work" / "demo" / "reports" / "step2.json"
     assert f.step_doc(2).name == "step2.md"
 
 
