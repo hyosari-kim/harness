@@ -81,3 +81,20 @@ def test_version_match_no_warning(tmp_path):
 def test_cli_version(capsys):
     assert main(["--version"]) == 0
     assert "2.0.0" in capsys.readouterr().out
+
+
+def test_invalid_utf8_refuses(tmp_path):
+    (tmp_path / ".harness").mkdir()
+    (tmp_path / ".harness/config.toml").write_bytes(b'harness_version = "\xff\xfe"\n')
+    with pytest.raises(ConfigError, match="읽"):
+        load_config(tmp_path)
+
+
+def test_unreadable_file_refuses(tmp_path):
+    write(tmp_path, VALID)
+    (tmp_path / ".harness/config.toml").chmod(0)
+    try:
+        with pytest.raises(ConfigError, match="읽"):
+            load_config(tmp_path)
+    finally:
+        (tmp_path / ".harness/config.toml").chmod(0o644)

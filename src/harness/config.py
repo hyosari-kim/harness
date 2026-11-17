@@ -49,7 +49,11 @@ def load_config(root: Path) -> Config:
     if not path.is_file():
         raise ConfigError(f"{CONFIG_PATH} 파일이 없습니다. 먼저 `harness init`을 실행하세요")
     try:
-        data = tomllib.loads(path.read_text())
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise ConfigError(f"{CONFIG_PATH}을(를) 읽을 수 없습니다: {e}") from e
+    try:
+        data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{CONFIG_PATH} 파싱 실패: {e}") from e
 
