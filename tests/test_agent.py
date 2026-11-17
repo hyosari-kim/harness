@@ -27,3 +27,19 @@ def test_timeout_kills_process_group(tmp_path):
     assert r.failed and "타임아웃" in r.output_tail
     time.sleep(3.5)
     assert not marker.exists()
+
+
+def test_exit_zero_with_lingering_background_process_returns_fast(tmp_path):
+    p = tmp_path / "p"
+    p.write_text("")
+    start = time.monotonic()
+    r = run_agent("echo done; sleep 30 &", p, tmp_path, 60, tmp_path / "l")
+    assert time.monotonic() - start < 5
+    assert not r.failed and "done" in r.output_tail
+
+
+def test_prompt_path_with_single_quote(tmp_path):
+    prompt = tmp_path / "it's a prompt.md"
+    prompt.write_text("QUOTED")
+    r = run_agent("cat {prompt_file}", prompt, tmp_path, 10, tmp_path / "l")
+    assert not r.failed and "QUOTED" in r.output_tail
