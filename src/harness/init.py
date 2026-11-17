@@ -7,7 +7,8 @@ from . import INSTALL_SOURCE, __version__
 from .git import is_repo
 
 START = "<!-- harness:start -->"
-GITIGNORE_LINES = ["work/*/state.json", "work/*/runs/"]
+# state.json.* : save_state가 같은 디렉터리에 쓰는 임시 파일(중단 시 남을 수 있음)
+GITIGNORE_LINES = ["work/*/state.json", "work/*/state.json.*", "work/*/runs/"]
 CLAUDE_LINE = "@AGENTS.md"
 
 

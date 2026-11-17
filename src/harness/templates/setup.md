@@ -59,7 +59,7 @@
 - `harness check final`을 실행해 **실제로 도는지** 확인한다. `harness check`는 **0이 아닌 종료 코드를 모두 실패로 본다.** 그런데 pytest(종료 코드 5)나 vitest는 테스트가 하나도 없으면 0이 아닌 코드로 끝나므로, 아직 통합·보호 테스트가 없으면 `check final`과 CI가 실패한다. **각 체크 명령은 테스트가 아직 없을 때도 0으로 끝나야 한다**: 예) `vitest run --passWithNoTests`, pytest는 `pytest tests/integration || [ $? -eq 5 ]`(종료 코드 5만 통과시킨다). 두 단계(`step`, `final`)가 모두 종료 코드 0으로 끝나는 것을 **셋팅 세션이 직접 확인**하고, 명령을 찾지 못하거나 설정 오류로 죽는 것은 고친다.
 - 한 번 더 점검한다: `[agent] command`에 `{prompt_file}`이 있는가, `[checks]`에 쓴 모든 체크가 `[stages]`에서 참조되는가.
 - 변경(`.harness/`, `docs/`, AGENTS.md, CI)을 커밋한다. 이후 `harness run`은 클린 트리와 `harness/<task>` 브랜치를 요구한다.
-- `work/*/state.json`과 `work/*/runs/`가 `.gitignore`에 있어야 `harness run`이 시작된다(`init`이 추가했다).
+- `work/*/state.json`, `work/*/state.json.*`(상태 파일 임시본), `work/*/runs/`가 `.gitignore`에 있어야 `harness run`이 시작된다(`init`이 추가했다).
 
 ## 2. 빈 레포
 

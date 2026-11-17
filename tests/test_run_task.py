@@ -145,3 +145,18 @@ def test_final_commit_only_stages_reports(harness_repo, tmp_path, monkeypatch):
     assert "stray.txt" not in git(harness_repo, "ls-tree", "-r", "--name-only", "HEAD")
     assert (harness_repo / "stray.txt").exists()
     assert "stray.txt" in "\n".join(lines)
+
+
+def test_leftover_state_temp_file_does_not_block_run(harness_repo, tmp_path, monkeypatch):
+    (harness_repo / "work/demo/state.json.abc123.tmp").write_text("{")
+    scenario(tmp_path, monkeypatch, [{**OK, "write": {"impl.txt": "final-ok"}}])
+    assert run_task(harness_repo, "demo", out=lambda s: None) == 0
+
+
+def test_refuses_when_state_temp_not_ignored(harness_repo, tmp_path, monkeypatch):
+    scenario(tmp_path, monkeypatch, [OK])
+    (harness_repo / ".gitignore").write_text("work/*/state.json\nwork/*/runs/\n")
+    git(harness_repo, "commit", "-qam", "old ignore")
+    lines = []
+    assert run_task(harness_repo, "demo", out=lines.append) == 2
+    assert "state.json.*" in "\n".join(lines)

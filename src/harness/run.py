@@ -204,9 +204,9 @@ def _refusal(root: Path, task: str, from_step: int | None, out) -> tuple[Config,
             out(f"--from {from_step}: 그런 step이 없습니다 (있는 step: {steps}).")
             return None
         rel = files.dir.relative_to(root).as_posix()
-        for path in (f"{rel}/state.json", f"{rel}/runs/x"):
+        for path in (f"{rel}/state.json", f"{rel}/state.json.x.tmp", f"{rel}/runs/x"):
             if not is_ignored(root, path):
-                out(f".gitignore에 {rel}/state.json 과 {rel}/runs/ 를 추가하고 커밋하세요.")
+                out(f".gitignore에 {rel}/state.json, {rel}/state.json.*, {rel}/runs/ 를 추가하고 커밋하세요.")
                 return None
     except (ConfigError, TaskError, GitError) as e:
         out(str(e))

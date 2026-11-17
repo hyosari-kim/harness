@@ -35,7 +35,7 @@ harness check <step|final>      # config.toml의 단계별 체크 실행
 4. **개선 제안**: 실행 뒤 에이전트가 메모리·보호 테스트·계획 체크리스트 개선을 짧게 제안하고, 사람이 고른 것만 별도 커밋으로 반영한다.
 5. **PR**: 사람이 올린다. CI가 `harness check final`을 돈다.
 
-`harness run`이 거부하는 경우: design.md `## 미결 사항`에 항목이 있음, step 파일 없음, 커밋 안 된 변경, 현재 브랜치가 `harness/<task>`가 아님, `work/<task>/state.json`·`runs/`가 gitignore 안 됨, 에이전트 명령에 `{prompt_file}` 없음, 모르는 `--from` step.
+`harness run`이 거부하는 경우: design.md `## 미결 사항`에 항목이 있음, step 파일 없음, 커밋 안 된 변경, 현재 브랜치가 `harness/<task>`가 아님, `work/<task>/state.json`·`state.json.*`·`runs/`가 gitignore 안 됨, 에이전트 명령에 `{prompt_file}` 없음, 모르는 `--from` step.
 
 ## 제한 (v2.0)
 

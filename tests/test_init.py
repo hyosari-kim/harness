@@ -137,3 +137,11 @@ def test_claude_md_line_detection_ignores_whitespace(git_repo):
     (git_repo / "CLAUDE.md").write_text("  @AGENTS.md  \n")
     run_init(git_repo, confirm=YES, out=lambda s: None)
     assert (git_repo / "CLAUDE.md").read_text() == "  @AGENTS.md  \n"
+
+
+def test_state_temp_files_are_ignored_after_init(git_repo):
+    from conftest import git
+    import subprocess
+    assert run_init(git_repo, confirm=YES, out=lambda s: None) == 0
+    r = subprocess.run(["git", "check-ignore", "-q", "work/demo/state.json.abc123.tmp"], cwd=git_repo)
+    assert r.returncode == 0

@@ -28,6 +28,7 @@ import json
 import sys
 
 from harness.config import load_config
+from harness.init import GITIGNORE_LINES
 from harness.run import RunContext
 from harness.state import load_state
 from harness.task import TaskFiles
@@ -64,7 +65,7 @@ session_timeout = 30
 def harness_repo(git_repo: Path, tmp_path: Path) -> Path:
     files = {
         ".harness/config.toml": _CONFIG,
-        ".gitignore": "work/*/state.json\nwork/*/runs/\n",
+        ".gitignore": "\n".join(GITIGNORE_LINES) + "\n",
         "tests/test_existing.py": "def test_x():\n    pass\n",
         "work/demo/design.md": "# demo\n\n## 미결 사항\n",
         "work/demo/steps/step1.md": "# 첫 step\n\n내용\n",
