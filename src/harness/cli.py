@@ -1,12 +1,43 @@
+import argparse
 import sys
+from pathlib import Path
 
 from . import __version__
+from .check import run_stage
+from .config import ConfigError, load_config, version_warning
+
+
+def _check(stage: str) -> int:
+    root = Path.cwd()
+    try:
+        cfg = load_config(root)
+    except ConfigError as e:
+        print(e, file=sys.stderr)
+        return 2
+    warning = version_warning(cfg)
+    if warning:
+        print(warning, file=sys.stderr)
+    result = run_stage(cfg, root, stage)
+    print(result.output, end="")
+    return 0 if result.ok else 1
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="harness")
+    parser.add_argument("--version", action="version", version=f"harness {__version__}")
+    sub = parser.add_subparsers(dest="command")
+    check = sub.add_parser("check", help="단계의 체크를 실행한다")
+    check.add_argument("stage", choices=["step", "final"])
+    return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if args == ["--version"]:
-        print(f"harness {__version__}")
-        return 0
-    print("사용법: harness --version", file=sys.stderr)
+    parser = _parser()
+    try:
+        args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    except SystemExit as e:
+        return e.code if isinstance(e.code, int) else 2
+    if args.command == "check":
+        return _check(args.stage)
+    parser.print_usage(sys.stderr)
     return 2
