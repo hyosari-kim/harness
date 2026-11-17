@@ -17,3 +17,25 @@ from harness.paths import match_any
 ])
 def test_match_any(path, patterns, expected):
     assert match_any(path, patterns) is expected
+
+
+@pytest.mark.parametrize("path,patterns,expected", [
+    ("a.ts", ["?.ts"], True),
+    ("ab.ts", ["?.ts"], False),
+    ("a/.ts", ["a?.ts"], False),          # ? 는 / 를 넘지 않음
+    ("anything/at/all", ["**"], True),
+    ("x", ["**"], True),
+    ("a/b", ["a/**/b"], True),
+    ("a/x/y/b", ["a/**/b"], True),
+    ("a/x/c", ["a/**/b"], False),
+    ("a.b", ["a.b"], True),
+    ("axb", ["a.b"], False),              # . 는 리터럴
+    ("a+b", ["a+b"], True),
+    ("aab", ["a+b"], False),              # + 는 리터럴
+    ("a[1]", ["a[1]"], True),
+    ("a1", ["a[1]"], False),              # [ 는 리터럴
+    ("tests/guarded/a\nb", ["tests/guarded/**"], True),   # 개행 포함 이름
+    ("a\nb.test.ts", ["**/*.test.ts"], True),
+])
+def test_match_any_edge_cases(path, patterns, expected):
+    assert match_any(path, patterns) is expected
