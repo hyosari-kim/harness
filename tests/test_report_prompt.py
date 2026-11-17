@@ -75,3 +75,16 @@ def test_report_path_is_directory_is_report_error(tmp_path):
     (tmp_path / "r.json").mkdir()
     with pytest.raises(ReportError):
         read_report(tmp_path / "r.json")
+
+
+def test_prompt_lists_guarded_paths_and_test_patterns():
+    p = build_prompt("demo", 1, "doc", "work/demo/reports/step1.json", [], None,
+                     guarded_paths=["tests/guarded/**", "**/conftest.py"], test_patterns=["tests/**"])
+    assert "- `tests/guarded/**`" in p and "- `**/conftest.py`" in p and "- `tests/**`" in p
+    assert "{guarded_paths}" not in p and "{test_patterns}" not in p
+    assert ".harness/workflow.md" in p and "work/demo/" in p
+
+
+def test_prompt_without_paths_has_no_placeholders():
+    p = build_prompt("demo", 1, "doc", "r.json", [], None)
+    assert "{guarded_paths}" not in p and "{test_patterns}" not in p

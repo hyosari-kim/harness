@@ -89,7 +89,8 @@ def run_step(ctx: RunContext, n: int, state: State) -> StepState:
         prompt_path = prefix.with_suffix(".prompt.md")
         prompt_path.write_text(
             build_prompt(
-                files.task, n, step_doc, files.report_relpath(n), prev_reports, prev_failure
+                files.task, n, step_doc, files.report_relpath(n), prev_reports, prev_failure,
+                guarded_paths=cfg.guarded_paths, test_patterns=cfg.test_patterns,
             ),
             encoding="utf-8",
         )

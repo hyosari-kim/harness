@@ -175,3 +175,9 @@ def test_agent_excludesfile_config_is_violation_and_reset(harness_repo, tmp_path
     assert "core.excludesFile" in (d / "prompt-2.md").read_text()
     r = subprocess.run(["git", "config", "--local", "--get", "core.excludesFile"], cwd=harness_repo)
     assert r.returncode == 1
+
+
+def test_prompt_gets_guarded_paths_from_config(harness_repo, tmp_path, monkeypatch):
+    d = scenario(tmp_path, monkeypatch, [OK])
+    run_step(ctx(harness_repo), 1, fresh_state(harness_repo))
+    assert "`tests/guarded/**`" in (d / "prompt-1.md").read_text()
