@@ -3,13 +3,25 @@ from harness.cli import main
 from harness.init import run_init
 
 YES = lambda _: "y"
+SKILL_FILES = [
+    ".claude/skills/harness-setup/SKILL.md",
+    ".claude/skills/harness-plan/SKILL.md",
+    ".claude/skills/harness-plan/references/design-format.md",
+    ".claude/skills/harness-plan/references/step-format.md",
+    ".claude/skills/harness-plan/references/visualize.md",
+    ".claude/skills/harness-recover/SKILL.md",
+    ".claude/skills/harness-recover/references/run.md",
+    ".claude/skills/harness-retro/SKILL.md",
+]
 
 
 def test_fresh_repo_creates_everything(git_repo):
     assert run_init(git_repo, confirm=YES, out=lambda s: None) == 0
-    for p in [".harness/config.toml", ".harness/workflow.md", ".harness/setup.md", ".harness/guides/visualize.md",
-              ".github/workflows/harness.yml", "tests/guarded/.gitkeep", "AGENTS.md", "CLAUDE.md"]:
+    for p in [".harness/config.toml", ".github/workflows/harness.yml", "tests/guarded/.gitkeep", "AGENTS.md",
+              "CLAUDE.md", *SKILL_FILES]:
         assert (git_repo / p).exists(), p
+    for p in [".harness/workflow.md", ".harness/setup.md", ".harness/guides"]:
+        assert not (git_repo / p).exists(), p
     assert (git_repo / "CLAUDE.md").read_text().strip() == "@AGENTS.md"
     gi = (git_repo / ".gitignore").read_text()
     assert "work/*/state.json" in gi and "work/*/runs/" in gi
@@ -93,7 +105,7 @@ def test_agents_block_already_present_is_skipped(git_repo):
 def test_prints_setup_hint(git_repo):
     lines = []
     run_init(git_repo, confirm=YES, out=lines.append)
-    assert any(".harness/setup.md" in l for l in lines)
+    assert any(".claude/skills/harness-setup/SKILL.md" in l for l in lines)
 
 
 def test_dry_run_labels_actions(git_repo):
@@ -120,7 +132,7 @@ def test_failure_inside_harness_dir_reports_progress(git_repo, monkeypatch):
     real = mod._write
 
     def flaky(path, text):
-        if path.name == "setup.md":
+        if path.parent.name == "harness-plan" and path.name == "SKILL.md":
             raise OSError("disk full")
         real(path, text)
 
@@ -129,8 +141,8 @@ def test_failure_inside_harness_dir_reports_progress(git_repo, monkeypatch):
     assert run_init(git_repo, confirm=YES, out=lines.append) == 2
     joined = "\n".join(lines)
     assert "완료: 만듦: .harness/config.toml" in joined
-    assert "disk full" in joined and ".harness/setup.md" in joined
-    assert "실행하지 않음" in joined and ".harness/guides/visualize.md" in joined
+    assert "disk full" in joined and ".claude/skills/harness-plan/SKILL.md" in joined
+    assert "실행하지 않음: 만듦: .claude/skills/harness-setup/SKILL.md" in joined
 
 
 def test_claude_md_line_detection_ignores_whitespace(git_repo):
@@ -145,3 +157,38 @@ def test_state_temp_files_are_ignored_after_init(git_repo):
     assert run_init(git_repo, confirm=YES, out=lambda s: None) == 0
     r = subprocess.run(["git", "check-ignore", "-q", "work/demo/state.json.abc123.tmp"], cwd=git_repo)
     assert r.returncode == 0
+
+
+def test_refuses_when_harness_skill_exists(git_repo):
+    (git_repo / ".claude/skills/harness-plan").mkdir(parents=True)
+    (git_repo / ".claude/skills/harness-plan/SKILL.md").write_text("mine")
+    lines = []
+    assert run_init(git_repo, confirm=YES, out=lines.append) == 2
+    assert (git_repo / ".claude/skills/harness-plan/SKILL.md").read_text() == "mine"
+    assert not (git_repo / "AGENTS.md").exists()
+    assert any(".claude/skills/harness-plan" in l for l in lines)
+
+
+def test_other_skills_are_left_alone(git_repo):
+    (git_repo / ".claude/skills/mine").mkdir(parents=True)
+    (git_repo / ".claude/skills/mine/SKILL.md").write_text("mine")
+    assert run_init(git_repo, confirm=YES, out=lambda s: None) == 0
+    assert (git_repo / ".claude/skills/mine/SKILL.md").read_text() == "mine"
+
+
+def test_agents_block_paths_exist_after_init(git_repo):
+    import re
+    run_init(git_repo, confirm=YES, out=lambda s: None)
+    paths = re.findall(r"`(\.claude/skills/[^`]+)`", (git_repo / "AGENTS.md").read_text())
+    assert len(paths) == 4
+    for p in paths:
+        assert (git_repo / p).is_file(), p
+
+
+def test_config_guards_skill_files(git_repo):
+    import tomllib
+    from harness.paths import match_any
+    run_init(git_repo, confirm=YES, out=lambda s: None)
+    guarded = tomllib.loads((git_repo / ".harness/config.toml").read_text())["guarded"]["paths"]
+    for p in SKILL_FILES:
+        assert match_any(p, guarded), p
