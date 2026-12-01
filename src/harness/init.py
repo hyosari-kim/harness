@@ -10,6 +10,7 @@ START = "<!-- harness:start -->"
 # state.json.* : save_state가 같은 디렉터리에 쓰는 임시 파일(중단 시 남을 수 있음)
 GITIGNORE_LINES = ["work/*/state.json", "work/*/state.json.*", "work/*/runs/"]
 CLAUDE_LINE = "@AGENTS.md"
+SKILLS_DIR = ".claude/skills"
 
 
 class InitError(Exception):
@@ -50,6 +51,19 @@ def _create(root: Path, rel: str, text: str) -> Action:
 
 def _skip(rel: str, why: str) -> Action:
     return Action(f"건너뜀(이미 있음): {rel} - {why}", lambda: None)
+
+
+def _skill_files(node=None, rel: str = "") -> list[tuple[str, str]]:
+    """templates/skills 아래 파일을 (레포 기준 경로, 템플릿 이름)으로, 경로 순서대로."""
+    node = node or files("harness") / "templates" / "skills"
+    out = []
+    for child in sorted(node.iterdir(), key=lambda c: c.name):
+        child_rel = f"{rel}/{child.name}" if rel else child.name
+        if child.is_dir():
+            out += _skill_files(child, child_rel)
+        else:
+            out.append((f"{SKILLS_DIR}/{child_rel}", f"skills/{child_rel}"))
+    return out
 
 
 def _create_if_missing(root: Path, rel: str, text: str) -> Action:
@@ -96,7 +110,11 @@ def plan_init(root: Path) -> list[Action]:
         raise InitError("git 저장소가 아닙니다. 저장소 안에서 실행하세요.")
     if (root / ".harness").exists():
         raise InitError(".harness/가 이미 있습니다. 재셋팅·업그레이드는 지원하지 않습니다.")
-    # .harness/는 "초기화됨" 표시이므로 마지막에 쓴다. 앞에서 실패해도 다시 init할 수 있다.
+    skills = (files("harness") / "templates" / "skills").iterdir()
+    taken = sorted(f"{SKILLS_DIR}/{d.name}" for d in skills if (root / SKILLS_DIR / d.name).exists())
+    if taken:
+        raise InitError(f"같은 이름의 skill이 이미 있습니다: {', '.join(taken)}. 옮기거나 지운 뒤 다시 실행하세요.")
+    # .harness/와 skill 파일은 있으면 init을 거부하므로 마지막에 쓴다. 앞에서 실패해도 다시 init할 수 있다.
     return [
         _agents_action(root),
         _claude_action(root),
@@ -104,9 +122,7 @@ def plan_init(root: Path) -> list[Action]:
         _create_if_missing(root, "tests/guarded/.gitkeep", ""),
         _gitignore_action(root),
         _create(root, ".harness/config.toml", _template("config.toml")),
-        _create(root, ".harness/workflow.md", _template("workflow.md")),
-        _create(root, ".harness/setup.md", _template("setup.md")),
-        _create(root, ".harness/guides/visualize.md", _template("visualize.md")),
+        *(_create(root, rel, _template(name)) for rel, name in _skill_files()),
     ]
 
 
@@ -143,5 +159,5 @@ def run_init(
             return 2
         out(f"완료: {a.description}")
     out("완료했습니다.")
-    out("에이전트에서 harness 셋팅을 진행하세요 (.harness/setup.md)")
+    out(f"에이전트에서 harness 셋팅을 진행하세요 ({SKILLS_DIR}/harness-setup/SKILL.md)")
     return 0

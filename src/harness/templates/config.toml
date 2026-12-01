@@ -15,7 +15,7 @@ patterns = []
 
 # 셋팅 세션이 채운다: 러너 설정 파일 등 에이전트가 고치면 안 되는 경로 추가
 [guarded]
-paths = ["tests/guarded/**", ".harness/**"]
+paths = ["tests/guarded/**", ".harness/**", ".claude/skills/harness-*/**"]
 
 # 셋팅 세션이 채운다: 에이전트 실행 명령
 [agent]

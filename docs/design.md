@@ -10,6 +10,7 @@
 > - 멈춘 step의 변경은 `runs/step{N}-stopped.patch`로 빼고 작업 트리를 되돌림. git 오류(예: pre-commit 훅)도 `failed`로 저장.
 > - 체크 명령에도 `session_timeout` 적용. 마지막 커밋은 `reports/`만 담음.
 > - `harness check` CLI는 `runs/`에 로그를 남기지 않음(§9). `schema`는 정확히 일치해야 함(§3).
+> - 지시 문서(`workflow.md`, `setup.md`, `guides/visualize.md`)를 `.claude/skills/harness-*` skill 네 개로 옮김. 자세한 결정은 `docs/skills-design.md`. 본문의 해당 경로는 새 위치로 고쳤다.
 
 ## 1. 의도
 
@@ -70,7 +71,7 @@
 
 | | 어디에 | 무엇을 |
 |---|---|---|
-| 지시 | AGENTS.md, `.harness/workflow.md`, `.harness/setup.md`, `.harness/guides/` | 리서치·설계·계획 진행, 문서 형식, 검토, 개선 제안 |
+| 지시 | AGENTS.md, `.claude/skills/harness-*` (setup, plan, recover, retro) | 리서치·설계·계획 진행, 문서 형식, 검토, 개선 제안 |
 | 강제 | `harness run`, `harness check`, CI | step 완료 판정, 테스트·보호 경로 변조 차단, 미결 사항 확인, PR 전 검증 |
 
 ## 5. 명령
@@ -93,9 +94,11 @@ docs/                          코드베이스 메모리 (셋팅 세션과 개�
 
 .harness/
   config.toml                  체크 명령, 단계, 테스트 패턴, 보호 경로, 에이전트 명령, 실행 설정
-  workflow.md                  작업마다 따르는 지시 (§7)
-  setup.md                     셋팅 세션 지시 (§11.2)
-  guides/visualize.md          (선택) Mermaid로 상태 머신·데이터 흐름·아키텍처 그리기
+.claude/skills/
+  harness-setup/               셋팅 세션 지시 (§11.2)
+  harness-plan/                작업마다 따르는 지시 0~6단계 (§7). references/에 design.md·step 형식, visualize.md
+  harness-recover/             멈췄을 때 (§7.6). references/run.md: harness run이 하는 일
+  harness-retro/               끝난 뒤 개선 제안 (§10)
 .github/workflows/harness.yml  harness check final
 tests/guarded/                 보호 테스트
 
@@ -108,19 +111,23 @@ work/<task>/
   runs/                        세션 출력, check 결과 (gitignore)
 ```
 
-- `.harness/`의 문서는 도구 안에 기본값이 있고, `init`이 레포로 복사한다. 에이전트가 레포 밖 경로를 읽지 못하는 경우가 있기 때문이다.
+- 지시 문서(skill)는 도구 안에 기본값이 있고, `init`이 레포로 복사한다. 에이전트가 레포 밖 경로를 읽지 못하는 경우가 있기 때문이다. skill을 지원하지 않는 에이전트는 AGENTS.md 블록을 따라 같은 파일을 읽는다.
 - **[판단]** `state.json`과 `runs/`는 커밋하지 않는다. step마다 상태 커밋이 생기면 PR이 지저분해지고 충돌이 난다. `design.md`, `steps/`, `reports/`는 커밋해서 PR에서 볼 수 있게 한다.
 
-## 7. 워크플로우: 에이전트 대화 안 (지시) — `.harness/workflow.md`
+## 7. 워크플로우: 에이전트 대화 안 (지시) — `harness-plan`, `harness-recover`, `harness-retro` skill
 
 AGENTS.md의 harness 블록:
 
 ```markdown
 ## Harness 워크플로우
-사용자가 "harness"로 작업을 요청하면 `.harness/workflow.md`를 읽고 그대로 따른다.
+사용자가 "harness"로 작업을 요청하면 아래 파일을 읽고 그대로 따른다. skill로 이미 불러왔다면 다시 읽지 않는다.
+- 셋팅: `.claude/skills/harness-setup/SKILL.md`
+- 작업 시작(설계·계획): `.claude/skills/harness-plan/SKILL.md`
+- `harness run`이 멈췄을 때: `.claude/skills/harness-recover/SKILL.md`
+- `harness run`이 끝난 뒤: `.claude/skills/harness-retro/SKILL.md`
 ```
 
-`workflow.md`의 구성 **[결정]** (문구는 [빌더]):
+워크플로우의 구성 **[결정]** (문구는 [빌더]):
 
 ```
 1. 리서치       AGENTS.md 라우팅을 따라 관련 코드·메모리만 탐색
@@ -158,7 +165,7 @@ AGENTS.md의 harness 블록:
 ```
 
 - 동작 명세가 통합 테스트와 단위 테스트 케이스의 원천이다. 동작은 여기서 고정한다.
-- **[결정]** 그림은 design.md에 넣지 않는다. 필요하면 `work/<task>/diagrams/*.md`(Mermaid)로 따로 만든다. 사람이 파악하기 위한 보조 자료이고, 계획·실행은 읽지 않는다. 그리는 요령은 `guides/visualize.md`.
+- **[결정]** 그림은 design.md에 넣지 않는다. 필요하면 `work/<task>/diagrams/*.md`(Mermaid)로 따로 만든다. 사람이 파악하기 위한 보조 자료이고, 계획·실행은 읽지 않는다. 그리는 요령은 `harness-plan/references/visualize.md`.
 
 ### 7.3 구현 계획 — `steps/step{N}.md`
 v1 `harness.md`의 step 설계 원칙(scope 최소화, 자기완결성, 사전 준비, 시그니처 수준 지시, 구체적 주의사항, kebab-case 네이밍)을 그대로 쓴다. 바뀌는 점:
@@ -191,7 +198,7 @@ v1 `harness.md`의 step 설계 원칙(scope 최소화, 자기완결성, 사전 �
 - 강제하지 않는다. 판단이 필요한 일이기 때문이다.
 
 ### 7.6 멈췄을 때
-`run`이 `stopped`로 끝나면 사람이 대화로 돌아온다. `workflow.md`는 이유별 대처를 지시한다:
+`run`이 `stopped`로 끝나면 사람이 대화로 돌아온다. `harness-recover`는 이유별 대처를 지시한다:
 - `blocked`: 외부 조건(API 키, 권한 등)을 사람이 해결 → `harness run <task>` 재실행
 - `plan_invalid`: report의 이유를 보고 design.md·steps/를 함께 고침 → 어디부터 다시 돌릴지 사람이 정해 `harness run <task> --from N`
 - `failed` / `final_failed`: `runs/`의 실패 출력을 보고 원인 파악 → 대화에서 고치거나 계획 수정 → 재실행
@@ -214,7 +221,7 @@ step 1..N        구현 세션(단위 테스트 + 코드) → 변조 검사 → 
 
 - **[결정]** step마다 구현 세션 **하나**가 단위 테스트와 코드를 함께 쓴다. 테스트 세션 분리는 미룬다(§12).
 - **[결정]** PR은 사람이 올린다. `run`은 브랜치와 커밋까지만 한다.
-- **[판단]** 브랜치는 대화 단계에서 만든다. `workflow.md`는 작업을 시작할 때 `harness/<task>` 브랜치를 만들라고 지시하고, design.md·steps/·통합 테스트는 모두 이 브랜치에 커밋한다. `run`은 브랜치를 만들지 않고 확인만 한다. 이유: 계획 커밋이 main에 들어가지 않고 기능 PR 하나에 함께 담긴다. 또 클린 트리를 요구하면, 멈춘 뒤 대화에서 고친 테스트가 커밋 전이라 변조로 판정돼 되돌려지는 일이 없다.
+- **[판단]** 브랜치는 대화 단계에서 만든다. `harness-plan`은 작업을 시작할 때 `harness/<task>` 브랜치를 만들라고 지시하고, design.md·steps/·통합 테스트는 모두 이 브랜치에 커밋한다. `run`은 브랜치를 만들지 않고 확인만 한다. 이유: 계획 커밋이 main에 들어가지 않고 기능 PR 하나에 함께 담긴다. 또 클린 트리를 요구하면, 멈춘 뒤 대화에서 고친 테스트가 커밋 전이라 변조로 판정돼 되돌려지는 일이 없다.
 
 ### 8.2 step 하나의 처리
 
@@ -326,7 +333,7 @@ final = ["integration", "e2e", "tenancy", "secrets"]
 patterns = ["**/*.test.ts", "**/*.test.tsx", "tests/**"]
 
 [guarded]
-paths = ["tests/guarded/**", ".harness/**"]
+paths = ["tests/guarded/**", ".harness/**", ".claude/skills/harness-*/**"]
 
 [agent]
 command = "claude -p --permission-mode acceptEdits < {prompt_file}"
@@ -338,11 +345,11 @@ session_timeout = 1800
 
 ## 10. 개선 루프 — `run` 뒤 대화에서 **[결정]**
 
-- `run`이 끝나면 `workflow.md` 8단계에 따라 에이전트가 이번 작업(`design.md`, `steps/`, `reports/`, `runs/`의 실패·재시도 기록)을 돌아보고 제안한다:
+- `run`이 끝나면 `harness-retro`에 따라 에이전트가 이번 작업(`design.md`, `steps/`, `reports/`, `runs/`의 실패·재시도 기록)을 돌아보고 제안한다:
   - 메모리 추가·수정: 새로 알게 된 구조, 결정, 함정 → `docs/`와 AGENTS.md 라우팅
   - 메모리 정리: 낡았거나 틀렸거나 중복된 메모리 삭제·병합
   - 보호 테스트: 회귀로 지켜야 할 것 → `tests/guarded/`에 추가
-  - 계획 체크리스트: 계획이 놓친 것(`plan_invalid`의 `what_plan_missed` 등) → `workflow.md`의 설계·계획 지시 개선
+  - 계획 체크리스트: 계획이 놓친 것(`plan_invalid`의 `what_plan_missed` 등) → `harness-plan`의 설계·계획 지시 개선
 - **매번 제안하되, 건너뛰기 쉽게 한다.** 제안은 짧은 목록으로 내고, 사람이 고른 것만 반영한다. 고를 게 없으면 한 마디로 넘어간다.
 - 반영은 **기능 PR 안에 별도 커밋**으로 한다(`chore(memory): ...`, `test(guarded): ...`, `chore(harness): ...`).
 - 보호 경로는 `run`의 무인 세션만 막는다(§8.2). 대화에서 사람이 고른 변경은 막지 않는다.
@@ -354,14 +361,14 @@ session_timeout = 1800
 1. `.harness/`가 이미 있으면 **거부**한다(재셋팅·업그레이드는 v2.0 범위 밖).
 2. 할 일을 목록으로 보여 주고 `y`를 받아 진행한다. `--dry-run`은 목록만 보여 준다.
 3. 만드는 것:
-   - `.harness/config.toml`(빈 틀), `workflow.md`, `setup.md`, `guides/visualize.md`
+   - `.harness/config.toml`(빈 틀), `.claude/skills/harness-*`(setup, plan, recover, retro). 같은 이름의 skill이 이미 있으면 거부한다
    - AGENTS.md: 없으면 만들고, 있으면 harness 블록만 추가
    - CLAUDE.md: 없으면 `@AGENTS.md` 한 줄로 만들고, 있으면 그 줄이 없을 때만 추가
    - `.github/workflows/harness.yml`: 없을 때만 만들고, 있으면 건너뛰고 알림. 기존 CI 파일은 건드리지 않음
    - `tests/guarded/`, `.gitignore`에 `work/*/state.json`, `work/*/runs/` 추가
 4. 끝나면 "에이전트에서 harness 셋팅을 진행하세요"라고 안내한다.
 
-### 11.2 셋팅 세션 — `.harness/setup.md` (에이전트 + 사람)
+### 11.2 셋팅 세션 — `harness-setup` skill (에이전트 + 사람)
 
 **기존 코드베이스**
 - 기술 스택 확인 → `config.toml`의 체크 명령, 단계, 테스트 패턴, 에이전트 명령 채우기. 없는 체크는 빼고 사람에게 알린다.
@@ -402,7 +409,7 @@ session_timeout = 1800
 
 ## 14. 빌더에게 맡기는 것
 
-- `workflow.md`, `setup.md`, `guides/visualize.md`, 구현 세션 역할 프롬프트의 문구
+- `harness-*` skill, 구현 세션 역할 프롬프트의 문구
 - report·state JSON의 정확한 스키마(§8.3, §8.4 필드는 지킨다)
 - 도구 내부 모듈 구조, CLI 출력 형태, 커밋 메시지 형식
 - v1 코드(`execute.py`, 테스트) 중 재사용할 부분

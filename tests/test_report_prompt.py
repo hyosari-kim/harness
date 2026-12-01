@@ -82,7 +82,7 @@ def test_prompt_lists_guarded_paths_and_test_patterns():
                      guarded_paths=["tests/guarded/**", "**/conftest.py"], test_patterns=["tests/**"])
     assert "- `tests/guarded/**`" in p and "- `**/conftest.py`" in p and "- `tests/**`" in p
     assert "{guarded_paths}" not in p and "{test_patterns}" not in p
-    assert ".harness/workflow.md" in p and "work/demo/" in p
+    assert "`harness-*` skill" in p and "work/demo/" in p
 
 
 def test_prompt_without_paths_has_no_placeholders():
